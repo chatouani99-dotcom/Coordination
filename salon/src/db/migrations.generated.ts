@@ -41,5 +41,20 @@ export const MIGRATIONS: { tag: string; statements: string[] }[] = [
       "CREATE INDEX `lines_ticket` ON `ticket_lines` (`ticket_id`);",
       "CREATE INDEX `tickets_day` ON `tickets` (`day`);"
     ]
+  },
+  {
+    "tag": "0001_clear_opening_tests",
+    "statements": [
+      "-- One-off, at the owner's request before opening day: removes the tickets, drawer sessions and bookings made while\n-- trying the app, puts sold test products back in stock and restarts ticket numbering. Runs once per database.\nDELETE FROM payments;",
+      "DELETE FROM ticket_lines;",
+      "DELETE FROM appointments;",
+      "DELETE FROM tickets;",
+      "DELETE FROM cash_movements;",
+      "DELETE FROM cash_sessions;",
+      "UPDATE products p SET p.qty = p.qty - (SELECT COALESCE(SUM(m.delta), 0) FROM stock_movements m WHERE m.product_id = p.id AND m.reason IN ('sale', 'void'));",
+      "DELETE FROM stock_movements WHERE reason IN ('sale', 'void');",
+      "DELETE FROM audit_log;",
+      "ALTER TABLE tickets AUTO_INCREMENT = 1;"
+    ]
   }
 ];

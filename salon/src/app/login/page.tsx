@@ -4,9 +4,8 @@ import { db } from "@/db";
 import { staff } from "@/db/schema";
 import { currentStaff, deviceTrusted } from "@/lib/auth";
 import { enterSalonCode } from "../actions";
-import { ActionForm } from "@/components/form";
 import { LocaleProvider } from "@/components/i18n";
-import { PinLogin } from "./pin";
+import { PinLogin, SalonCode } from "./pin";
 
 export const dynamic = "force-dynamic";
 
@@ -23,12 +22,7 @@ export default async function Login() {
           <div className="eyebrow mt-1">Nails &amp; Lashes</div>
         </div>
         {trusted ? <PinLogin team={team} /> : (
-          <ActionForm action={enterSalonCode} className="card w-full p-5">
-            <label className="label" htmlFor="code">Code du salon</label>
-            <input id="code" name="code" type="password" autoComplete="off" required autoFocus className="field" />
-            <p className="mt-2 text-[13px] text-muted">À saisir une seule fois sur cet appareil.</p>
-            <button className="btn btn-primary mt-4 w-full">Continuer</button>
-          </ActionForm>
+          <SalonCode action={enterSalonCode} />
         )}
       </main>
     </LocaleProvider>

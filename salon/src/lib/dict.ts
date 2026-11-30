@@ -177,6 +177,12 @@ export const DICT: Record<string, [fr: string, ru: string]> = {
   "Printing: this device's print window": ["Impression : fenêtre d'impression de l'appareil", "Печать: окно печати устройства"],
   "Printing: receipt printer from a tablet": ["Impression : imprimante ticket depuis une tablette", "Печать: чековый принтер с планшета"],
   "On an Android tablet, install the RawBT app, connect the receipt printer in it, then choose the tablet mode here. This device remembers the choice.": ["Sur une tablette Android, installez l'application RawBT, connectez-y l'imprimante ticket, puis choisissez ici le mode tablette. L'appareil retient ce choix.", "На планшете Android установите приложение RawBT, подключите в нём чековый принтер и выберите здесь режим планшета. Устройство запомнит выбор."],
+  "This payment method is not accepted.": ["Ce moyen de paiement n'est pas accepté.", "Этот способ оплаты не принимается."],
+  "Payment in cash": ["Paiement en espèces", "Оплата наличными"],
+  "Discounts": ["Remises", "Скидки"],
+  "Something went wrong.": ["Un problème est survenu.", "Произошла ошибка."],
+  "Nothing was lost. Reload the page and try again.": ["Rien n'est perdu. Rechargez la page et réessayez.", "Ничего не потеряно. Обновите страницу и попробуйте снова."],
+  "Reload": ["Recharger", "Обновить"],
   "Last movements": ["Derniers mouvements", "Последние движения"],
   "Sale": ["Vente", "Продажа"],
 };

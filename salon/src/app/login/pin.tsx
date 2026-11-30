@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, useTransition } from "react";
-import { login } from "../actions";
+import { login, type Result } from "../actions";
+import { ActionForm } from "@/components/form";
 import { tr, type Locale } from "@/lib/i18n";
 
 type Member = { id: string; name: string; role: string; color: string; locale: Locale };
@@ -16,7 +17,8 @@ export function PinLogin({ team }: { team: Member[] }) {
 
   const submit = (p: string) => start(async () => {
     const r = await login(who!.id, p);
-    if (r?.error) { setError(r.error); setPin(""); }
+    if (r.error) { setError(r.error); setPin(""); return; }
+    window.location.assign("/agenda");
   });
   const press = (d: string) => { if (pending || pin.length >= 8) return; setError(""); setPin(pin + d); };
   useEffect(() => {
@@ -56,5 +58,16 @@ export function PinLogin({ team }: { team: Member[] }) {
         <button onClick={() => submit(pin)} disabled={pin.length < 4 || pending} className="btn btn-primary h-16 text-base">{t("OK")}</button>
       </div>
     </div>
+  );
+}
+
+export function SalonCode({ action }: { action: (prev: Result, fd: FormData) => Promise<Result> }) {
+  return (
+    <ActionForm action={action} onOk={() => window.location.reload()} className="card w-full p-5">
+      <label className="label" htmlFor="code">Code du salon</label>
+      <input id="code" name="code" type="password" autoComplete="off" required autoFocus className="field" />
+      <p className="mt-2 text-[13px] text-muted">À saisir une seule fois sur cet appareil.</p>
+      <button className="btn btn-primary mt-4 w-full">Continuer</button>
+    </ActionForm>
   );
 }

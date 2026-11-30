@@ -3,16 +3,16 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { PayMethod } from "@/db/schema";
 import { mad, parseMad } from "@/lib/format";
-import { CASHIER_DISCOUNT_PCT } from "@/lib/policy";
+import { ACCEPTED_METHODS, CASHIER_DISCOUNT_PCT } from "@/lib/policy";
 import { createTicket } from "../../actions";
-import { Dialog } from "@/components/form";
+import { Dialog, leaveIfSignedOut } from "@/components/form";
 import { useT } from "@/components/i18n";
 
 type Svc = { id: string; category: string; name: string; priceCents: number; variablePrice: boolean };
 type Prod = { id: string; category: string; name: string; priceCents: number; qty: number };
 type Person = { id: string; name: string; color?: string };
 type Line = { key: number; kind: "service" | "product"; refId: string; name: string; qty: number; unitCents: number; listCents: number; variable: boolean; masterId: string | null };
-const METHODS: { id: PayMethod; label: string }[] = [{ id: "cash", label: "Cash" }, { id: "card", label: "Card" }, { id: "transfer", label: "Transfer" }];
+const METHODS = ([{ id: "cash", label: "Cash" }, { id: "card", label: "Card" }, { id: "transfer", label: "Transfer" }] as { id: PayMethod; label: string }[]).filter((m) => ACCEPTED_METHODS.includes(m.id));
 let seq = 1;
 
 export function TicketBuilder({ admin, services, products, masters, admins, appt }: {
@@ -28,7 +28,7 @@ export function TicketBuilder({ admin, services, products, masters, admins, appt
   const [clientPhone, setClientPhone] = useState(appt?.clientPhone ?? "");
   const [tab, setTab] = useState<"service" | "product">("service");
   const [discount, setDiscount] = useState("");
-  const [method, setMethod] = useState<PayMethod>("cash");
+  const [method, setMethod] = useState<PayMethod>(METHODS[0].id);
   const [split, setSplit] = useState<Record<PayMethod, string> | null>(null);
   const [given, setGiven] = useState("");
   const [error, setError] = useState("");
@@ -63,6 +63,7 @@ export function TicketBuilder({ admin, services, products, masters, admins, appt
       lines: lines.map(({ kind, refId, qty, unitCents, masterId }) => ({ kind, refId, qty, unitCents, masterId })),
       discountCents: disc, clientName, clientPhone, appointmentId: appt?.id ?? null, pay, approver: withApprover ? approver : null,
     });
+    leaveIfSignedOut(r);
     if (r.error === "ADMIN_PIN") { setNeedPin(true); setError(""); return; }
     if (r.error) { setError(r.error); setApprover((a) => ({ ...a, pin: "" })); return; }
     router.push(`/recu/${r.id}?print=1`);
@@ -155,6 +156,7 @@ export function TicketBuilder({ admin, services, products, masters, admins, appt
           <div className="flex items-baseline justify-between border-t border-line pt-2"><span className="text-base font-bold">{t("Total")}</span><span className="num text-2xl font-bold">{mad(total)} <span className="text-sm font-semibold text-muted">MAD</span></span></div>
         </div>
 
+        {METHODS.length > 1 ? (<>
         <div className="mt-3 grid grid-cols-3 gap-2">
           {METHODS.map((m) => <button key={m.id} aria-pressed={!split && method === m.id} onClick={() => { setSplit(null); setMethod(m.id); }} className={`btn ${!split && method === m.id ? "btn-primary" : ""}`}>{t(m.label)}</button>)}
         </div>
@@ -164,6 +166,7 @@ export function TicketBuilder({ admin, services, products, masters, admins, appt
             <p className={`col-span-3 text-[13px] ${paidSum === total ? "text-ok" : "text-crit"}`}>{paidSum === total ? "✓" : t("Remaining: {n} MAD", { n: mad(total - paidSum) })}</p>
           </div>
         ) : <button className="mt-2 cursor-pointer text-[13px] font-semibold text-brand underline" onClick={() => setSplit({ cash: "", card: "", transfer: "" })}>{t("Split between several payment methods")}</button>}
+        </>) : <p className="mt-3 text-sm font-semibold text-muted">{t("Payment in cash")}</p>}
         {pay.cash > 0 && (
           <div className="mt-2 flex items-center justify-between gap-2 text-sm">
             <label htmlFor="t-given" className="text-muted">{t("Cash received")}</label>

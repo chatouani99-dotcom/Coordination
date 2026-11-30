@@ -1,5 +1,4 @@
 "use server";
-import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -8,11 +7,11 @@ import {
   appointments, auditLog, cashMovements, cashSessions, clients, payments, products, services, staff, stockMovements,
   ticketLines, tickets, APPT_STATUS, LOCALES, MOVE_REASONS, ROLES, type ApptItem,
 } from "@/db/schema";
-import { checkPin, createSession, currentStaff, destroySession, deviceTrusted, trustDevice, type Me } from "@/lib/auth";
+import { checkPin, createSession, currentStaff, deviceTrusted, trustDevice, type Me } from "@/lib/auth";
 import { expectedCash, openSession } from "@/lib/cash";
 import { hashPassword, newId } from "@/lib/crypto";
 import { CLOSE_MIN, isDay, OPEN_MIN, parseMad, salonDay } from "@/lib/format";
-import { discountNeedsApproval, isAdmin, isDesk, overlaps } from "@/lib/policy";
+import { ACCEPTED_METHODS, discountNeedsApproval, isAdmin, isDesk, overlaps } from "@/lib/policy";
 
 export type Result = { error?: string; ok?: boolean; id?: number | string };
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -40,7 +39,7 @@ const flag = z.string().optional().transform((v) => v === "on" || v === "1");
 // ---------------------------------------------------------------- Sign-in
 export async function enterSalonCode(_: Result, fd: FormData): Promise<Result> {
   if (!(await trustDevice(String(fd.get("code") ?? "")))) return { error: "Wrong code." };
-  redirect("/login");
+  return { ok: true };
 }
 export async function login(staffId: string, pin: string): Promise<Result> {
   if (!(await deviceTrusted())) return { error: "Not allowed." };
@@ -48,9 +47,10 @@ export async function login(staffId: string, pin: string): Promise<Result> {
   if (r === "locked") return { error: "Too many attempts. Wait 5 minutes." };
   if (r === "bad") return { error: "Wrong PIN." };
   await createSession(staffId);
-  redirect("/agenda");
+  // No redirect from here: the browser moves on by itself. A redirect issued by an action makes the server
+  // fetch the next page from itself, which the hosting does not allow, and the screen would stay frozen.
+  return { ok: true };
 }
-export async function logout() { await destroySession(); redirect("/login"); }
 export async function setMyLocale(fd: FormData) {
   const me = await currentStaff();
   const locale = z.enum(LOCALES).safeParse(fd.get("locale"));
@@ -169,6 +169,7 @@ export async function createTicket(input: z.input<typeof ticketInput>): Promise<
     if (v.discountCents > subtotal) refuse("The discount is larger than the ticket.");
     const total = subtotal - v.discountCents;
     if (v.pay.cash + v.pay.card + v.pay.transfer !== total) refuse("The payments do not add up to the total.");
+    if ((["cash", "card", "transfer"] as const).some((m) => v.pay[m] > 0 && !ACCEPTED_METHODS.includes(m))) refuse("This payment method is not accepted.");
 
     let approvedBy: string | null = null;
     if (discountNeedsApproval(me.role, subtotal, v.discountCents)) {

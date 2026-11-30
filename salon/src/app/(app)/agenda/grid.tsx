@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import type { ApptItem, ApptStatus } from "@/db/schema";
 import { CLOSE_MIN, hhmm, mad, OPEN_MIN, SLOT_MIN } from "@/lib/format";
 import { addAppointmentItem, saveAppointment, setAppointmentStatus, type Result } from "../../actions";
-import { Dialog } from "@/components/form";
+import { Dialog, leaveIfSignedOut } from "@/components/form";
 import { useT } from "@/components/i18n";
 
 type Master = { id: string; name: string; color: string };
@@ -100,6 +100,7 @@ function BookingDialog({ day, draft, masters, services, clients, onClose }: { da
   const toggle = (id: string) => setD({ ...d, serviceIds: d.serviceIds.includes(id) ? d.serviceIds.filter((x) => x !== id) : [...d.serviceIds, id] });
   const submit = () => start(async () => {
     const r: Result = await saveAppointment({ id: d.id, day, startMin: d.startMin, durationMin: duration, masterId: d.masterId, clientName: d.clientName, clientPhone: d.clientPhone, serviceIds: d.serviceIds, note: d.note });
+    leaveIfSignedOut(r);
     if (r.error) setError(r.error); else onClose();
   });
   return (
@@ -163,7 +164,7 @@ function DetailDialog({ a, master, services, desk, onClose, onEdit }: { a: Appt;
   const [pending, start] = useTransition();
   const [extra, setExtra] = useState("");
   const [confirm, setConfirm] = useState<"cancelled" | "noshow" | null>(null);
-  const act = (fn: () => Promise<Result>, close = false) => start(async () => { const r = await fn(); if (r.error) setError(r.error); else { setError(""); if (close) onClose(); } });
+  const act = (fn: () => Promise<Result>, close = false) => start(async () => { const r = await fn(); leaveIfSignedOut(r); if (r.error) setError(r.error); else { setError(""); if (close) onClose(); } });
   const paid = !!a.ticketId;
   return (
     <Dialog title={a.clientName} onClose={onClose}>

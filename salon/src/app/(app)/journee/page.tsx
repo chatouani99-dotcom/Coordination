@@ -6,9 +6,11 @@ import { requireStaff } from "@/lib/auth";
 import { expectedCash, openSession } from "@/lib/cash";
 import { addDays, dayLabel, isDay, mad, salonDay, timeLabel } from "@/lib/format";
 import { INTL, tr } from "@/lib/i18n";
-import { isAdmin, isDesk } from "@/lib/policy";
+import { ACCEPTED_METHODS, isAdmin, isDesk } from "@/lib/policy";
 import { ActionForm } from "@/components/form";
 import { addCashMovement, closeCash, openCash } from "../../actions";
+
+const METHODS = [{ id: "cash", label: "Cash" }, { id: "card", label: "Card" }, { id: "transfer", label: "Transfer" }] as const;
 
 export default async function Journee({ searchParams }: { searchParams: Promise<{ d?: string }> }) {
   const me = await requireStaff();
@@ -76,9 +78,8 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Tile label={t("Revenue")} value={`${mad(revenue)} MAD`} strong />
         <Tile label={t("Tickets")} value={String(paid.length)} />
-        <Tile label={t("Cash")} value={mad(by("cash"))} />
-        <Tile label={t("Card")} value={mad(by("card"))} />
-        <Tile label={t("Transfer")} value={mad(by("transfer"))} />
+        {METHODS.filter((m) => ACCEPTED_METHODS.includes(m.id) || by(m.id) > 0).map((m) => <Tile key={m.id} label={t(m.label)} value={mad(by(m.id))} />)}
+        <Tile label={t("Discounts")} value={mad(paid.reduce((n, x) => n + x.discountCents, 0))} />
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">

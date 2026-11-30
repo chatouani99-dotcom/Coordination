@@ -3,7 +3,7 @@ import { tr } from "@/lib/i18n";
 import { isAdmin, isDesk } from "@/lib/policy";
 import { LocaleProvider } from "@/components/i18n";
 import { LocaleSwitch, NavLinks } from "@/components/nav";
-import { logout, setMyLocale } from "../actions";
+import { setMyLocale } from "../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +29,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <span className="hidden items-center gap-1.5 text-sm font-semibold sm:flex">
               <span className="h-2.5 w-2.5 rounded-full" style={{ background: me.color }} />{me.name}
             </span>
-            <form action={logout}><button className="btn btn-sm">{t("Switch user")}</button></form>
+            <form action="/logout" method="post"><button className="btn btn-sm">{t("Switch user")}</button></form>
           </div>
         </div>
       </header>

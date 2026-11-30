@@ -35,8 +35,8 @@ export default async function Stock() {
         </form>
       )}
       <datalist id="pcats">{cats.map((c) => <option key={c} value={c} />)}</datalist>
-      <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
-        <div className="space-y-4">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="min-w-0 space-y-4">
           {cats.map((c) => (
             <section key={c} className="card overflow-x-auto">
               <h2 className="eyebrow px-3 pt-3">{c}</h2>
@@ -85,7 +85,7 @@ export default async function Stock() {
           ))}
           {!list.length && <p className="card p-5 text-muted">{t("No product yet.")}</p>}
         </div>
-        <aside className="space-y-4">
+        <aside className="min-w-0 space-y-4">
           {admin && (
             <ActionForm action={saveProduct} resetOnOk className="card grid grid-cols-2 gap-2 p-4">
               <h2 className="eyebrow col-span-2">{t("Add a product")}</h2>

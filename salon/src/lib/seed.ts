@@ -8,7 +8,8 @@ import { hashPassword, newId } from "./crypto";
 const TEAM: { name: string; role: Role; locale: Locale; color: string }[] = [
   { name: "Bachir", role: "owner", locale: "fr", color: "#5b3a4a" },
   { name: "Meryem", role: "manager", locale: "fr", color: "#8a2f52" },
-  { name: "Youssra", role: "cashier", locale: "fr", color: "#a8687e" },
+  { name: "Samia", role: "manager", locale: "fr", color: "#3f6f73" },
+  { name: "Wissal", role: "cashier", locale: "fr", color: "#a8687e" },
   { name: "Lisa", role: "master", locale: "ru", color: "#c2587c" },
   { name: "Anastasia", role: "master", locale: "ru", color: "#7a5aa6" },
 ];

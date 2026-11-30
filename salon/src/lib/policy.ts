@@ -1,4 +1,7 @@
-import type { Role } from "@/db/schema";
+import type { PayMethod, Role } from "@/db/schema";
+
+/** Payment methods the salon takes today. Add "card" or "transfer" here when they are accepted: the caisse and the day report follow. */
+export const ACCEPTED_METHODS: PayMethod[] = ["cash"];
 
 export const isAdmin = (r: Role) => r === "owner" || r === "manager";
 /** Desk staff: books for everyone, takes payment. */

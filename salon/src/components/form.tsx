@@ -1,7 +1,10 @@
 "use client";
-import { useActionState, useEffect, useRef } from "react";
+import { startTransition, useActionState, useEffect, useRef } from "react";
 import type { Result } from "@/app/actions";
 import { useT } from "./i18n";
+
+/** An expired session cannot be fixed on the page: send the person back to the sign-in screen. */
+export function leaveIfSignedOut(r: Result) { if (r.error?.startsWith("Session expired")) window.location.assign("/login"); }
 
 /** A form bound to a server action: shows the refusal message, resets itself after success when asked. */
 export function ActionForm({ action, children, className, resetOnOk, onOk }: {
@@ -10,9 +13,12 @@ export function ActionForm({ action, children, className, resetOnOk, onOk }: {
   const t = useT();
   const [state, run, pending] = useActionState(action, {});
   const ref = useRef<HTMLFormElement>(null);
-  useEffect(() => { if (state.ok) { if (resetOnOk) ref.current?.reset(); onOk?.(); } }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { leaveIfSignedOut(state); if (state.ok) { if (resetOnOk) ref.current?.reset(); onOk?.(); } }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <form ref={ref} action={run} className={className} aria-busy={pending}>
+    // Submitted by hand rather than through the form's action: the browser would otherwise empty the fields after
+    // every attempt, including a refused one, and the person would have to type everything again.
+    <form ref={ref} className={className} aria-busy={pending}
+      onSubmit={(e) => { e.preventDefault(); if (pending) return; const fd = new FormData(e.currentTarget); startTransition(() => run(fd)); }}>
       {children}
       {state.error && <p role="alert" className="mt-2 basis-full rounded-lg bg-crit-soft px-3 py-2 text-sm font-semibold text-crit">{t(state.error)}</p>}
     </form>
