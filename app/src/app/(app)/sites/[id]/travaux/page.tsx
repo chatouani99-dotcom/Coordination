@@ -3,7 +3,7 @@ import { asc, eq, inArray } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
 import { deleteTask, recordConstat, saveLot, saveTask } from "@/app/actions";
 import { db } from "@/db";
-import { lots, organizations, tasks } from "@/db/schema";
+import { PRIORITIES, lots, organizations, tasks } from "@/db/schema";
 import { requireUser, loadProject } from "@/lib/auth";
 import { canEditWorks } from "@/lib/policy";
 import { lotStats, plannedPct, today } from "@/lib/progress";
@@ -39,6 +39,11 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         <div><label className="label">{t("endDate")}</label><input className="field" type="date" name="endDate" defaultValue={task?.endDate ?? ""} /></div>
         <div><label className="label">{t("weight")}</label><input className="field num" type="number" name="weight" min="0.1" step="0.1" defaultValue={task?.weight ?? 1} required /></div>
         <div><label className="label">{t("zone")}</label><input className="field" name="zone" defaultValue={task?.zone ?? ""} /></div>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div><label className="label">{t("responsible")}</label><input className="field" name="responsible" defaultValue={task?.responsible ?? ""} placeholder={t("responsiblePlaceholder")} /></div>
+        <div><label className="label">{t("priority")}</label>
+          <select className="field" name="priority" defaultValue={task?.priority ?? "normale"}>{PRIORITIES.map((p) => <option key={p} value={p}>{t(`prio_${p}`)}</option>)}</select></div>
       </div>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="isExtra" defaultChecked={task ? task.isExtra : true} /> {t("isExtra")}</label>
     </>
@@ -78,21 +83,25 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                             {task.title}
                             {task.isExtra && <span className="pill ms-2 bg-info-soft text-info">{t("extraTag")}</span>}
                             {late && <span className="pill ms-2 bg-crit-soft text-crit">{t("late")}</span>}
+                            {task.priority !== "normale" && task.verified < 100 && <span className={`pill ms-2 ${task.priority === "critique" ? "bg-crit-soft text-crit" : "bg-warn-soft text-warn"}`}>{t(`prio_${task.priority}`)}</span>}
                           </div>
                           <div className="num text-[13px] text-muted">
-                            {task.startDate ? `${fmtDate(task.startDate, true)} → ${fmtDate(task.endDate, true)}` : t("noDates")}
-                            {task.startDate && <> · {t("planned", { pct: Math.round(planned) })}</>}
-                            {task.zone && <> · {task.zone}</>}
+                            {[task.zone, task.responsible, task.startDate ? `${fmtDate(task.startDate, true)} → ${fmtDate(task.endDate, true)}` : null,
+                              task.startDate ? t("planned", { pct: Math.round(planned) }) : null].filter(Boolean).join(" · ")}
                           </div>
-                          {task.remarks && <div className="mt-0.5 text-[13px]">{t("remaining")} : {task.remarks}</div>}
+                          {!editable && task.statusNote && <div className="mt-0.5 text-[13px]"><span className="text-muted">{t("status")} :</span> {task.statusNote}</div>}
+                          {!editable && task.remarks && <div className="mt-0.5 text-[13px]"><span className="text-muted">{t("remaining")} :</span> {task.remarks}</div>}
                         </div>
                         {editable ? (
-                          <form action={recordConstat} className="flex flex-wrap items-center gap-2">
+                          <form action={recordConstat} className="grid w-full gap-2 sm:grid-cols-[1fr_1fr_auto]">
                             <input type="hidden" name="taskId" value={task.id} />
-                            <input className="field w-44 !py-1.5 text-sm" name="remarks" defaultValue={task.remarks ?? ""} placeholder={t("remarksPlaceholder")} aria-label={t("remaining")} />
-                            <input className="field num w-[4.5rem] !py-1.5 text-end font-semibold" type="number" name="verified" min="0" max="100" step="5" defaultValue={task.verified} aria-label={t("verified")} />
-                            <span className="text-sm text-muted">%</span>
-                            <button className="btn btn-sm btn-primary">{t("record")}</button>
+                            <textarea className="field min-h-10 !py-1.5 text-sm" rows={1} name="statusNote" defaultValue={task.statusNote ?? ""} placeholder={t("statusPlaceholder")} aria-label={t("status")} />
+                            <textarea className="field min-h-10 !py-1.5 text-sm" rows={1} name="remarks" defaultValue={task.remarks ?? ""} placeholder={t("remarksPlaceholder")} aria-label={t("remaining")} />
+                            <div className="flex items-start gap-2">
+                              <input className="field num w-[4.5rem] !py-1.5 text-end font-semibold" type="number" name="verified" min="0" max="100" step="5" defaultValue={task.verified} aria-label={t("verified")} />
+                              <span className="pt-1.5 text-sm text-muted">%</span>
+                              <button className="btn btn-sm btn-primary">{t("record")}</button>
+                            </div>
                           </form>
                         ) : <b className="num text-base">{pct(task.verified)}</b>}
                       </div>

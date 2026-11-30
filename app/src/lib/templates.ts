@@ -29,7 +29,8 @@ export const TPL_CRFM: LotTemplate[] = [
 ];
 
 // Dossiers créés avec chaque site. Les étapes restent modifiables site par site.
-export const DOSSIER_TEMPLATES: { type: DossierType; title: string; lotCode: string | null; steps: string[] }[] = [
+export type StepTemplate = string | { title: string; deliverable: string };
+export const DOSSIER_TEMPLATES: { type: DossierType; title: string; lotCode: string | null; steps: StepTemplate[] }[] = [
   { type: "autorisation", title: "Autorisation de travaux et d'aménagement", lotCode: null, steps: [
     "Constitution du dossier", "Dépôt sur Rokhas", "Instruction / commission", "Avis de la commission", "Paiement des taxes", "Autorisation délivrée"] },
   { type: "electricite", title: "Électricité — courant définitif (SRM)", lotCode: "CFO", steps: [
@@ -37,6 +38,30 @@ export const DOSSIER_TEMPLATES: { type: DossierType; title: string; lotCode: str
     "Paiement du devis", "Travaux SRM", "Pose du compteur", "Mise sous tension"] },
   { type: "eau", title: "Eau potable (SRM)", lotCode: "PLB", steps: [
     "Demande de branchement", "Contrat d'abonnement", "Paiement", "Pose du compteur"] },
+  { type: "essais", title: "Essais, conformité et mise en service", lotCode: null, steps: [
+    { title: "Électricité CFO", deliverable: "Rapport d'essais électrique + schémas à jour" },
+    { title: "TGBT / tableaux", deliverable: "PV de vérification + dossier tableaux" },
+    { title: "Terre / équipotentialité", deliverable: "PV de mesure" },
+    { title: "CFA / sécurité", deliverable: "PV de tests / configuration" },
+    { title: "Éclairage / secours", deliverable: "PV de fonctionnement" },
+    { title: "AEP plomberie", deliverable: "PV d'essai / réception" },
+    { title: "EU / EP", deliverable: "PV d'écoulement / plan de récolement" },
+    { title: "CVC", deliverable: "Fiches de mise en service" },
+    { title: "Froid commercial", deliverable: "PV de mise en service + relevés de températures" },
+    { title: "Chambres froides", deliverable: "PV de réception / relevés" },
+    { title: "Désenfumage / ventilation", deliverable: "PV d'essais + rapport BET" },
+    { title: "Incendie", deliverable: "PV de vérification / avis compétent" },
+    { title: "Monte-charge", deliverable: "Certificat / rapport de mise en service" },
+    { title: "Rideaux métalliques", deliverable: "PV de fonctionnement" }] },
+  { type: "reception", title: "Dossier de réception / remise des clés", lotCode: null, steps: [
+    { title: "Plans de récolement", deliverable: "Architecture, CFO/CFA, plomberie, CVC, froid, désenfumage, VRD/EP" },
+    { title: "Dossier technique", deliverable: "Fiches techniques, notices, schémas, références et réglages" },
+    { title: "Garanties et maintenance", deliverable: "Garanties fournisseurs / entreprises, contrats, consignes d'entretien" },
+    { title: "PV d'essais", deliverable: "Électricité, terre, plomberie, froid, CVC, désenfumage, incendie, monte-charge" },
+    { title: "Administratif", deliverable: "Autorisations, plans visés, quittances, branchements concessionnaires" },
+    { title: "Réserves", deliverable: "PV de visite contradictoire, liste des réserves par lot, délais de levée" },
+    { title: "Réception", deliverable: "PV de réception / remise des clés, inventaire, relevés compteurs" },
+    { title: "Nettoyage", deliverable: "Évacuation des matériaux et déchets, nettoyage complet" }] },
 ];
 
 export function addDays(iso: string, n: number): string {

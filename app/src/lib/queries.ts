@@ -17,6 +17,9 @@ export async function visibleProjects(user: Actor) {
     .map((p) => ({ project: p, ctx: { clientOrgId: p.clientOrgId, memberRole: roleByProject.get(p.id) ?? null } }));
 }
 
+/** Dossiers qui conditionnent l'ouverture : les seuls affichés sur les cartes du tableau de bord. */
+const KEY_DOSSIERS = ["autorisation", "electricite", "eau"];
+
 /** Tableau de bord : avancement, dossiers visibles et réserves ouvertes de chaque site. */
 export async function dashboard(user: Actor) {
   const visible = await visibleProjects(user);
@@ -39,7 +42,7 @@ export async function dashboard(user: Actor) {
     clientName: clientName.get(project.clientOrgId) ?? "",
     stats: projectStats(allLots.filter((l) => l.projectId === project.id), allTasks.filter((t) => t.projectId === project.id), on),
     openReserves: reservesBy.get(project.id) ?? 0,
-    dossiers: allDossiers.filter((d) => d.projectId === project.id && canSeeDossier(user, ctx, d)).sort((a, b) => a.sort - b.sort)
+    dossiers: allDossiers.filter((d) => d.projectId === project.id && KEY_DOSSIERS.includes(d.type) && canSeeDossier(user, ctx, d)).sort((a, b) => a.sort - b.sort)
       .map((d) => ({ dossier: d, summary: dossierSummary(allSteps.filter((s) => s.dossierId === d.id), on) })),
   }));
 }

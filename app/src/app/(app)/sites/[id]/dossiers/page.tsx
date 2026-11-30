@@ -1,11 +1,11 @@
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
-import { addStep, deleteStep, saveStep } from "@/app/actions";
+import { addStep, deleteDossier, deleteStep, saveDossier, saveStep } from "@/app/actions";
 import { db } from "@/db";
 import { STEP_STATUS, dossierSteps, dossiers, organizations } from "@/db/schema";
 import { requireUser, loadProject } from "@/lib/auth";
-import { canEditDossier, canSeeDossier } from "@/lib/policy";
+import { canEditDossier, canSeeDossier, isStaff } from "@/lib/policy";
 import { today } from "@/lib/progress";
 import { STEP_DOT, STEP_TONE, dossierSummary, fmtDate } from "@/components/ui";
 
@@ -18,12 +18,13 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const [ds, steps, orgs] = await Promise.all([
     db.select().from(dossiers).where(eq(dossiers.projectId, id)),
     db.select().from(dossierSteps).where(eq(dossierSteps.projectId, id)),
-    db.select({ id: organizations.id, name: organizations.name }).from(organizations),
+    db.select({ id: organizations.id, name: organizations.name, type: organizations.type }).from(organizations),
   ]);
+  const staff = isStaff(user, loaded.ctx);
   const orgName = new Map(orgs.map((o) => [o.id, o.name]));
   const on = today();
   const visible = ds.filter((d) => canSeeDossier(user, loaded.ctx, d)).sort((a, b) => a.sort - b.sort);
-  if (!visible.length) return <div className="rounded-xl border border-dashed border-line p-8 text-center text-muted">{t("none")}</div>;
+  if (!visible.length && !staff) return <div className="rounded-xl border border-dashed border-line p-8 text-center text-muted">{t("none")}</div>;
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-3">
@@ -40,8 +41,24 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
               </div>
               <div className="mt-1 text-[13px] text-muted">
                 <span className="num">{t("stepsDone", { done: sum.done, total: sum.total })}</span>
-                {d.type !== "autorisation" && <> · {t("company")} : {d.concernedOrgId ? orgName.get(d.concernedOrgId) : t("companyUnset")}</>}
+                {(d.type === "electricite" || d.type === "eau") && <> · {t("company")} : {d.concernedOrgId ? orgName.get(d.concernedOrgId) : t("companyUnset")}</>}
+                {d.type === "autre" && d.concernedOrgId && <> · {orgName.get(d.concernedOrgId)}</>}
+                {d.type === "autre" && d.shared && <> · {t("sharedTag")}</>}
               </div>
+              {d.notes && <p className="mt-2 rounded-lg bg-warn-soft px-2.5 py-1.5 text-[13px] whitespace-pre-line">{d.notes}</p>}
+              {staff && d.type === "autre" && (
+                <details className="mt-2">
+                  <summary className="cursor-pointer text-[13px] text-muted hover:text-ink">{tc("edit")}</summary>
+                  <form action={saveDossier} className="mt-2 space-y-2">
+                    <input type="hidden" name="projectId" value={id} /><input type="hidden" name="dossierId" value={d.id} />
+                    <input className="field" name="title" defaultValue={d.title} required />
+                    <select className="field" name="concernedOrgId" defaultValue={d.concernedOrgId ?? ""}><option value="">{t("noCompany")}</option>{orgs.filter((o) => o.type === "entreprise").map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select>
+                    <textarea className="field min-h-16" name="notes" defaultValue={d.notes ?? ""} placeholder={t("note")} />
+                    <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="shared" defaultChecked={d.shared} /> {t("shared")}</label>
+                    <div className="flex justify-between"><button formAction={deleteDossier} className="btn btn-sm text-crit">{tc("delete")}</button><button className="btn btn-sm btn-primary">{tc("save")}</button></div>
+                  </form>
+                </details>
+              )}
             </header>
             <ol>
               {mine.map((s, i) => {
@@ -52,9 +69,10 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
                     <span className="min-w-0 flex-1">
                       <span className={`block text-sm font-semibold ${s.status === "fait" ? "text-muted" : ""}`}><span className="num text-muted">{i + 1}.</span> {s.title}</span>
                       <span className="num block text-[13px] text-muted">
-                        {s.status === "fait" ? t("doneOn", { date: fmtDate(s.doneDate) }) : ts(s.status)}
+                        {s.status === "fait" && s.doneDate ? t("doneOn", { date: fmtDate(s.doneDate) }) : ts(s.status)}
                         {s.status !== "fait" && s.dueDate && <span className={overdue ? "font-semibold text-crit" : ""}> · {t("dueOn", { date: fmtDate(s.dueDate) })}</span>}
                       </span>
+                      {s.deliverable && <span className="block text-[13px] text-muted">{t("deliverable")} : {s.deliverable}</span>}
                       {s.note && <span className="mt-0.5 block text-[13px] whitespace-pre-line">{s.note}</span>}
                     </span>
                   </>
@@ -78,6 +96,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
                           <div><label className="label">{t("doneDate")}</label><input className="field" type="date" name="doneDate" defaultValue={s.doneDate ?? ""} /></div>
                           <div><label className="label">{t("dueDate")}</label><input className="field" type="date" name="dueDate" defaultValue={s.dueDate ?? ""} /></div>
                         </div>
+                        <div><label className="label">{t("deliverable")}</label><input className="field" name="deliverable" defaultValue={s.deliverable ?? ""} placeholder={t("deliverablePlaceholder")} /></div>
                         <div><label className="label">{t("note")}</label><textarea className="field min-h-16" name="note" defaultValue={s.note ?? ""} placeholder={t("notePlaceholder")} /></div>
                         <div className="flex justify-between gap-2">
                           <button formAction={deleteStep} className="btn btn-sm text-crit">{tc("delete")}</button>
@@ -99,6 +118,17 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           </section>
         );
       })}
+      {staff && (
+        <form action={saveDossier} className="card space-y-2 border-dashed p-4">
+          <h2 className="font-bold">{t("newDossier")}</h2>
+          <p className="text-[13px] text-muted">{t("newDossierHint")}</p>
+          <input type="hidden" name="projectId" value={id} />
+          <input className="field" name="title" placeholder={t("newDossierPlaceholder")} required minLength={2} />
+          <select className="field" name="concernedOrgId" defaultValue=""><option value="">{t("noCompany")}</option>{orgs.filter((o) => o.type === "entreprise").map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="shared" /> {t("shared")}</label>
+          <button className="btn btn-sm btn-primary">+ {t("createDossier")}</button>
+        </form>
+      )}
     </div>
   );
 }

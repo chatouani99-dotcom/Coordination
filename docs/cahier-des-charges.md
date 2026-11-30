@@ -47,6 +47,7 @@ Par site : phase, avancement validé / prévu, jours avant ouverture, état des 
 ### 4.2 Suivi des travaux
 - Découpage par lots et tâches à partir d'un modèle par format (Carrefour Market standard : 12 lots, 32 tâches), **modifiable par site** : ajout, suppression, travaux supplémentaires et modifications (marqués « TS »).
 - L'avancement est saisi par CHATTAL lors des visites (constat). Les entreprises peuvent déclarer un avancement ; il ne compte qu'après validation.
+- Chaque tâche porte : pourcentage validé, dernier état constaté, reste à faire, responsable indicatif (plusieurs sociétés peuvent partager un lot) et priorité (normale, haute, critique).
 - Avancement des lots et du site calculé (pondéré), comparé au prévu ; planning Gantt.
 - Journal de visite : effectifs par entreprise, travaux constatés, photos, priorités.
 
@@ -74,11 +75,19 @@ Un dossier est une liste d'étapes ordonnées. Pour chaque étape : état (à fa
 7. Pose du compteur
 8. Mise sous tension
 
-**Eau potable (SRM)**
+**Eau potable — AEP (SRM)**
 1. Demande de branchement
 2. Contrat d'abonnement
 3. Paiement
 4. Pose du compteur
+
+**Essais, conformité et mise en service** — 14 contrôles (électricité, TGBT, terre, CFA, éclairage de secours, AEP, EU / EP, CVC, froid, chambres froides, désenfumage, incendie, monte-charge, rideaux), chacun avec son livrable attendu (PV, rapport, certificat). Visible par tous les intervenants.
+
+**Dossier de réception / remise des clés** — plans de récolement, dossier technique, garanties, PV d'essais, administratif, réserves, PV de réception, nettoyage.
+
+**Dossiers libres par site** — occupation temporaire du domaine public, eaux usées (EU), eaux pluviales (EP), télécom, sécurité incendie… Chacun peut être réservé au pilotage et à une entreprise, ou ouvert à tous les intervenants.
+
+Vocabulaire : AEP = eau potable, EU = eaux usées, EP = eaux pluviales (comme dans le planning général du 24/11/2026).
 
 ### 4.5 Documents
 Un espace par site, par catégorie :
@@ -138,7 +147,8 @@ Tout est hébergé sur le compte Hostinger de CHATTAL (offre Business), sans abo
 - application web Next.js (Node.js 22) sur un sous-domaine de `chattal-ingenierie.com` ;
 - base de données MySQL ;
 - fichiers stockés sur le disque de l'hébergement, hors du dossier public, servis uniquement après contrôle des droits ;
-- e-mails envoyés depuis une boîte du domaine ; rappels de réunion déclenchés par une tâche planifiée.
+- adresse du site : `opc.chattal-ingenierie.com` ;
+- e-mails envoyés depuis l'adresse Gmail de CHATTAL ; rappels de réunion déclenchés par une tâche planifiée toutes les 15 minutes.
 
 Les règles d'accès sont regroupées dans un seul module (`app/src/lib/policy.ts`) couvert par des tests automatiques.
 Connexion par e-mail et mot de passe ; les comptes sont créés par invitation (lien à usage unique).

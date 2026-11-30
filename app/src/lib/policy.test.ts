@@ -88,6 +88,16 @@ describe("dossiers administratifs", () => {
     expect(P.canSeeDossier(plombier, site("entreprise"), dEau)).toBe(true);
     expect(P.canSeeDossier(plombier, site("entreprise"), dElec)).toBe(false);
   });
+  it("essais, réception et dossiers partagés sont visibles par tous les intervenants, modifiables par le pilotage", () => {
+    const essais = { type: "essais" as const, concernedOrgId: null };
+    const partage = { type: "autre" as const, concernedOrgId: null, shared: true };
+    const prive = { type: "autre" as const, concernedOrgId: null, shared: false };
+    expect(P.canSeeDossier(plombier, site("entreprise"), essais)).toBe(true);
+    expect(P.canEditDossier(plombier, site("entreprise"), essais)).toBe(false);
+    expect(P.canSeeDossier(elec, site("entreprise"), partage)).toBe(true);
+    expect(P.canSeeDossier(elec, site("entreprise"), prive)).toBe(false);
+    expect(P.canSeeDossier(elec, site(null), essais)).toBe(false);
+  });
   it("l'architecte et le responsable des autorisations suivent le dossier d'autorisation", () => {
     expect(P.canEditDossier(archi, site("architecte"), dAuto)).toBe(true);
     expect(P.canEditDossier(said, site("client"), dAuto)).toBe(true);

@@ -16,7 +16,8 @@ export const UPDATE_STATUS = ["soumis", "valide", "rejete"] as const;
 export const UPDATE_SOURCE = ["declaration", "constat"] as const;
 export const RESERVE_STATUS = ["ouverte", "en_cours", "a_verifier", "levee"] as const;
 export const SEVERITIES = ["mineure", "moyenne", "majeure"] as const;
-export const DOSSIER_TYPES = ["autorisation", "electricite", "eau", "autre"] as const;
+export const DOSSIER_TYPES = ["autorisation", "electricite", "eau", "essais", "reception", "autre"] as const;
+export const PRIORITIES = ["normale", "haute", "critique"] as const;
 export const STEP_STATUS = ["a_faire", "en_cours", "fait", "bloque"] as const;
 export const DOC_CATEGORIES = [
   "plans", "plans_autorises", "planning", "rapport", "cr_reunion", "pv_bet", "photo",
@@ -126,7 +127,10 @@ export const tasks = mysqlTable("tasks", {
   endDate: date("end_date", { mode: "string" }),
   weight: decimal("weight", { precision: 8, scale: 2, mode: "number" }).notNull().default(1),
   verified: decimal("verified", { precision: 5, scale: 2, mode: "number" }).notNull().default(0), // seul chiffre qui compte
-  remarks: text("remarks"),
+  statusNote: text("status_note"), // dernier état constaté, en clair
+  remarks: text("remarks"), // action restante
+  responsible: varchar("responsible", { length: 160 }), // responsable indicatif quand plusieurs sociétés partagent un lot
+  priority: mysqlEnum("priority", PRIORITIES).notNull().default("normale"),
   isExtra: boolean("is_extra").notNull().default(false), // travaux supplémentaires / modifications
   sort: int("sort").notNull().default(0),
   updatedAt: datetime("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
@@ -183,6 +187,8 @@ export const dossiers = mysqlTable("dossiers", {
   title: varchar("title", { length: 160 }).notNull(),
   // Entreprise concernée (électricien pour le dossier électricité, plombier pour l'eau) : seule entreprise à le voir.
   concernedOrgId: id("concerned_org_id").references(() => organizations.id),
+  // Dossier « autre » ouvert à tous les intervenants du site (sinon : pilotage et entreprise concernée).
+  shared: boolean("shared").notNull().default(false),
   notes: text("notes"),
   sort: int("sort").notNull().default(0),
   createdAt: now(),
@@ -198,6 +204,7 @@ export const dossierSteps = mysqlTable("dossier_steps", {
   doneDate: date("done_date", { mode: "string" }),
   dueDate: date("due_date", { mode: "string" }),
   note: text("note"),
+  deliverable: varchar("deliverable", { length: 200 }), // livrable attendu (PV, rapport, certificat…)
   updatedBy: id("updated_by").references(() => users.id),
   updatedAt: datetime("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 }, (t) => [index("steps_dossier").on(t.dossierId), index("steps_project").on(t.projectId)]);

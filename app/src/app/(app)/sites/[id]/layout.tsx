@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
+import { db } from "@/db";
+import { reserves } from "@/db/schema";
 import { requireUser, loadProject } from "@/lib/auth";
 import { isStaff } from "@/lib/policy";
 import { PhasePill } from "@/components/ui";
@@ -14,10 +17,16 @@ export default async function SiteLayout({ children, params }: { children: React
   const { project: p, ctx } = loaded;
   const [t, tp] = await Promise.all([getTranslations("site"), getTranslations("phase")]);
   const base = `/sites/${p.id}`;
+  const [{ n: openReserves }] = await db.select({ n: sql<number>`count(*)` }).from(reserves).where(and(eq(reserves.projectId, p.id), ne(reserves.status, "levee")));
   const tabs = [
     { href: base, label: t("tabOverview") },
     { href: `${base}/travaux`, label: t("tabWorks") },
+    { href: `${base}/reserves`, label: t("tabReserves"), count: openReserves },
     { href: `${base}/dossiers`, label: t("tabDossiers") },
+    { href: `${base}/documents`, label: t("tabDocuments") },
+    { href: `${base}/reunions`, label: t("tabMeetings"), prefix: true },
+    { href: `${base}/journal`, label: t("tabJournal") },
+    { href: `${base}/rapports`, label: t("tabReports") },
     { href: `${base}/equipe`, label: t("tabTeam") },
   ];
   return (

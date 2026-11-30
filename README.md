@@ -45,8 +45,26 @@ npm test                           # règles d'accès et calculs d'avancement
 
 Les textes de l'interface (français, anglais, arabe) sont dans `app/scripts/messages.mjs` ; `node scripts/messages.mjs` régénère `app/messages/*.json`.
 
+Comptes d'essai (base locale uniquement) : `./scripts/reset-dev.sh` recrée la base, les sept sites et un compte par profil
+(`ems@example.com`, `aps@example.com`, `chef.projet@example.com`, `architecte@example.com`, `bet@example.com`… mot de passe `essai-chattal-2026`).
+
 ## État d'avancement
 
-Fait : connexion et invitations, tableau de bord, fiche site (vue d'ensemble, travaux avec constat, dossiers par étapes, intervenants), annuaire des sociétés et utilisateurs, trois langues.
+Fait :
+- connexion et invitations, annuaire des sociétés et utilisateurs, trois langues (français, arabe, anglais) ;
+- tableau de bord et fiche site : vue d'ensemble, travaux (constat, dernier état, reste à faire, responsable, priorité, TS), intervenants ;
+- dossiers par étapes : autorisation, électricité, eau potable, essais et mise en service, dossier de réception, dossiers libres par site ;
+- réserves avec photos, historique et règles de levée ;
+- documents par catégorie, avec indices et historique des versions, e-mail aux intervenants à chaque nouvel indice de plan ;
+- réunions : invitation par e-mail avec fichier agenda, rappels J-3 et 24 h, compte rendu (présences, points par lot, actions), PDF, texte WhatsApp ;
+- journal de visite (effectifs, travaux constatés, photos, texte WhatsApp) ;
+- rapports : état d'avancement PDF, rapport photos PDF, point d'avancement WhatsApp.
 
-À faire : réserves, documents avec indices, réunions et rappels par e-mail, journal de visite, rapports PDF, déclarations des entreprises, mise en ligne.
+À faire : mise en ligne sur `opc.chattal-ingenierie.com` (base, variables, tâche planifiée, envoi d'e-mails), déclarations d'avancement par les entreprises, planning Gantt, archivage des sites clôturés.
+
+## Mise en ligne (à faire)
+
+1. Créer le sous-domaine et la base MySQL sur Hostinger, renseigner les variables de `app/.env.example`.
+2. `npx drizzle-kit migrate` puis `scripts/seed.ts` avec l'adresse de l'administrateur.
+3. Tâche planifiée toutes les 15 minutes : `GET https://opc.chattal-ingenierie.com/api/cron?cle=<CRON_SECRET>`.
+4. Sans configuration SMTP, les e-mails restent en file d'attente (table `email_outbox`) : rien n'est perdu, rien ne part.

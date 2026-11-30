@@ -7,7 +7,7 @@ import { and, eq, max } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import {
-  ACCESS_LEVELS, MEMBER_ROLES, ORG_TYPES, PHASES, STEP_STATUS, auditEvents, authTokens, dossierSteps, dossiers, lots,
+  ACCESS_LEVELS, DOSSIER_TYPES, MEMBER_ROLES, ORG_TYPES, PHASES, PRIORITIES, STEP_STATUS, authTokens, dossierSteps, dossiers, lots,
   organizations, progressUpdates, projectMembers, projects, tasks, users,
 } from "@/db/schema";
 import { createSession, destroySession, findAuthToken, issueAuthToken, loadProject, requireUser } from "@/lib/auth";
@@ -16,20 +16,7 @@ import * as P from "@/lib/policy";
 import { createProjectFromTemplate, scheduleUndatedTasks } from "@/lib/projects";
 import { today } from "@/lib/progress";
 import { LOCALES, LOCALE_COOKIE } from "@/i18n/request";
-
-const str = (max = 255) => z.string().trim().max(max);
-const optStr = (max = 255) => str(max).transform((v) => v || null);
-const optDate = z.string().trim().regex(/^(\d{4}-\d{2}-\d{2})?$/).transform((v) => v || null);
-const pct = z.coerce.number().min(0).max(100);
-const data = (fd: FormData) => Object.fromEntries(fd.entries());
-
-class Forbidden extends Error {}
-/** Refus net : une action interdite n'a pas d'effet partiel. */
-function allow(ok: boolean): asserts ok { if (!ok) throw new Forbidden("Action non autorisée"); }
-
-async function audit(actorId: string, projectId: string | null, entity: string, entityId: string, action: string, payload?: unknown) {
-  await db.insert(auditEvents).values({ actorId, projectId, entity, entityId, action, data: payload ?? null });
-}
+import { allow, audit, data, optDate, optStr, pct, str } from "@/lib/action-utils";
 
 // ---------------------------------------------------------------- Connexion
 export async function login(fd: FormData) {
@@ -106,16 +93,16 @@ export async function updateProject(fd: FormData) {
 /** Constat du pilotage : fixe l'avancement validé d'une tâche et en garde la trace. */
 export async function recordConstat(fd: FormData) {
   const user = await requireUser();
-  const v = z.object({ taskId: z.string().uuid(), verified: pct, remarks: optStr(2000) }).parse(data(fd));
+  const v = z.object({ taskId: z.string().uuid(), verified: pct, remarks: optStr(2000), statusNote: optStr(2000) }).parse(data(fd));
   const [t] = await db.select().from(tasks).where(eq(tasks.id, v.taskId)).limit(1);
   const loaded = t && (await loadProject(user, t.projectId));
   allow(!!loaded && P.canEditWorks(user, loaded.ctx));
   await db.transaction(async (tx) => {
-    await tx.update(tasks).set({ verified: v.verified, remarks: v.remarks, updatedAt: new Date() }).where(eq(tasks.id, t.id));
+    await tx.update(tasks).set({ verified: v.verified, remarks: v.remarks, statusNote: v.statusNote, updatedAt: new Date() }).where(eq(tasks.id, t.id));
     if (v.verified !== t.verified) {
       await tx.insert(progressUpdates).values({
         id: newId(), projectId: t.projectId, taskId: t.id, source: "constat", pct: v.verified, keptPct: v.verified,
-        status: "valide", submittedBy: user.userId, reviewedBy: user.userId, reviewedAt: new Date(),
+        status: "valide", submittedBy: user.userId, reviewedBy: user.userId, reviewedAt: new Date(), note: v.statusNote,
       });
     }
   });
@@ -127,12 +114,13 @@ export async function saveTask(fd: FormData) {
   const v = z.object({
     taskId: z.string().uuid().optional(), lotId: z.string().uuid(), title: str(255).min(2), zone: optStr(120),
     startDate: optDate, endDate: optDate, weight: z.coerce.number().positive().max(1000), isExtra: z.string().optional(),
+    responsible: optStr(160), priority: z.enum(PRIORITIES),
   }).parse(data(fd));
   const [lot] = await db.select().from(lots).where(eq(lots.id, v.lotId)).limit(1);
   const loaded = lot && (await loadProject(user, lot.projectId));
   allow(!!loaded && P.canEditWorks(user, loaded.ctx));
   if (v.startDate && v.endDate && v.endDate < v.startDate) redirect(`/sites/${lot.projectId}/travaux?erreur=dates`);
-  const fields = { title: v.title, zone: v.zone, startDate: v.startDate, endDate: v.endDate, weight: v.weight, isExtra: v.isExtra === "on" };
+  const fields = { title: v.title, zone: v.zone, startDate: v.startDate, endDate: v.endDate, weight: v.weight, isExtra: v.isExtra === "on", responsible: v.responsible, priority: v.priority };
   if (v.taskId) {
     await db.update(tasks).set({ ...fields, updatedAt: new Date() }).where(and(eq(tasks.id, v.taskId), eq(tasks.lotId, lot.id)));
   } else {
@@ -196,6 +184,7 @@ export async function saveStep(fd: FormData) {
   const user = await requireUser();
   const v = z.object({
     stepId: z.string().uuid(), status: z.enum(STEP_STATUS), doneDate: optDate, dueDate: optDate, note: optStr(2000), title: str(200).min(2),
+    deliverable: optStr(200),
   }).parse(data(fd));
   const [s] = await db.select().from(dossierSteps).where(eq(dossierSteps.id, v.stepId)).limit(1);
   allow(!!s);
@@ -203,7 +192,7 @@ export async function saveStep(fd: FormData) {
   // Une étape marquée « fait » sans date prend la date du jour.
   const doneDate = v.status === "fait" ? (v.doneDate ?? today()) : null;
   await db.update(dossierSteps).set({
-    status: v.status, doneDate, dueDate: v.dueDate, note: v.note, title: v.title, updatedBy: user.userId, updatedAt: new Date(),
+    status: v.status, doneDate, dueDate: v.dueDate, note: v.note, title: v.title, deliverable: v.deliverable, updatedBy: user.userId, updatedAt: new Date(),
   }).where(eq(dossierSteps.id, s.id));
   if (v.status !== s.status) await audit(user.userId, s.projectId, "dossier_step", s.id, "status", { from: s.status, to: v.status });
   revalidatePath(`/sites/${s.projectId}`, "layout");
@@ -227,6 +216,37 @@ export async function deleteStep(fd: FormData) {
   await db.delete(dossierSteps).where(eq(dossierSteps.id, stepId));
   await audit(user.userId, s.projectId, "dossier_step", stepId, "delete", { title: s.title });
   revalidatePath(`/sites/${s.projectId}`, "layout");
+}
+
+/** Dossier supplémentaire propre à un site (occupation du domaine public, télécom, sécurité incendie…). */
+export async function saveDossier(fd: FormData) {
+  const user = await requireUser();
+  const v = z.object({
+    projectId: z.string().uuid(), dossierId: z.string().uuid().optional(), title: str(160).min(2), notes: optStr(5000),
+    concernedOrgId: z.string().uuid().or(z.literal("")).transform((x) => x || null), shared: z.string().optional(),
+  }).parse(data(fd));
+  const loaded = await loadProject(user, v.projectId);
+  allow(!!loaded && P.isStaff(user, loaded.ctx));
+  const fields = { title: v.title, notes: v.notes, concernedOrgId: v.concernedOrgId, shared: v.shared === "on" };
+  if (v.dossierId) {
+    await db.update(dossiers).set(fields).where(and(eq(dossiers.id, v.dossierId), eq(dossiers.projectId, v.projectId)));
+  } else {
+    const [{ m }] = await db.select({ m: max(dossiers.sort) }).from(dossiers).where(eq(dossiers.projectId, v.projectId));
+    await db.insert(dossiers).values({ id: newId(), projectId: v.projectId, type: z.enum(DOSSIER_TYPES).parse("autre"), sort: (m ?? -1) + 1, ...fields });
+  }
+  revalidatePath(`/sites/${v.projectId}`, "layout");
+}
+
+export async function deleteDossier(fd: FormData) {
+  const user = await requireUser();
+  const dossierId = z.string().uuid().parse(fd.get("dossierId"));
+  const [d] = await db.select().from(dossiers).where(eq(dossiers.id, dossierId)).limit(1);
+  const loaded = d && (await loadProject(user, d.projectId));
+  // Seuls les dossiers ajoutés à la main se suppriment ; les dossiers standard restent.
+  allow(!!loaded && P.isStaff(user, loaded.ctx) && d.type === "autre");
+  await db.delete(dossiers).where(eq(dossiers.id, dossierId));
+  await audit(user.userId, d.projectId, "dossier", dossierId, "delete", { title: d.title });
+  revalidatePath(`/sites/${d.projectId}`, "layout");
 }
 
 // ---------------------------------------------------------------- Annuaire et équipes

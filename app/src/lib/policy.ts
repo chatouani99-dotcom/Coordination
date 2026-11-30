@@ -85,15 +85,17 @@ export function canMoveReserve(
 export const canEditReserve = isStaff;
 
 // ---------------------------------------------------------------- Dossiers administratifs
-export type DossierCtx = { type: DossierType; concernedOrgId: string | null };
+export type DossierCtx = { type: DossierType; concernedOrgId: string | null; shared?: boolean };
 
 /**
  * Autorisation : pilotage, architecte, et les personnes du client inscrites au site (responsable des autorisations).
- * Électricité / eau : pilotage et la seule entreprise concernée.
+ * Électricité / eau / autre : pilotage et la seule entreprise concernée.
+ * Essais et réception, ou dossier marqué « partagé » : tous les intervenants du site.
  */
 export function canSeeDossier(a: Actor, p: ProjectCtx, d: DossierCtx): boolean {
   if (isStaff(a, p)) return true;
   if (p.memberRole === null) return false;
+  if (d.type === "essais" || d.type === "reception" || d.shared) return true;
   if (d.type === "autorisation") return p.memberRole === "architecte" || p.memberRole === "client";
   return d.concernedOrgId !== null && d.concernedOrgId === a.orgId;
 }
