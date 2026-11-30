@@ -1,0 +1,755 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>CHATTAL Project Control</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Source+Sans+3:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<style>
+/* Outil de terrain : barre de marque rouge CHATTAL, contenu dense en cartes de chantier, chiffres en mono tabulaire */
+:root{
+  --bg:#f4f2f2; --surface:#ffffff; --sunk:#efebeb; --ink:#1d1a1b; --muted:#6c6567; --line:#e2dcdc;
+  --brand:#9B2635; --brand-ink:#ffffff; --brand-soft:#f6e7e9;
+  --ok:#2e7a4d; --ok-soft:#e5f2ea; --warn:#a96a0e; --warn-soft:#fbf0dc; --crit:#b42318; --crit-soft:#fbe7e5; --info:#2f5f8f; --info-soft:#e6eef7;
+  --bar:#d9d2d3; --fill:#9B2635;
+  --f-display:"Archivo","Arial Narrow",Arial,sans-serif; --f-body:"Source Sans 3","Segoe UI",Arial,sans-serif; --f-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#141213; --surface:#1d1a1b; --sunk:#252122; --ink:#ede8e9; --muted:#a49b9d; --line:#342e30;
+  --brand:#d25a6c; --brand-ink:#1a0f11; --brand-soft:#3a1f24;
+  --ok:#5cbf86; --ok-soft:#1c3226; --warn:#e3a74a; --warn-soft:#3a2d15; --crit:#f0715f; --crit-soft:#3d1f1b; --info:#7fb0e0; --info-soft:#1c2a3a;
+  --bar:#3b3436; --fill:#d25a6c; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#141213; --surface:#1d1a1b; --sunk:#252122; --ink:#ede8e9; --muted:#a49b9d; --line:#342e30;
+  --brand:#d25a6c; --brand-ink:#1a0f11; --brand-soft:#3a1f24;
+  --ok:#5cbf86; --ok-soft:#1c3226; --warn:#e3a74a; --warn-soft:#3a2d15; --crit:#f0715f; --crit-soft:#3d1f1b; --info:#7fb0e0; --info-soft:#1c2a3a;
+  --bar:#3b3436; --fill:#d25a6c; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--brand)}
+.wrap{max-width:1180px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;letter-spacing:-.01em}
+
+/* Barre */
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:9;background:var(--brand);color:#fff}
+.top .wrap{display:flex;align-items:center;gap:14px;min-height:56px;flex-wrap:wrap;padding-block:8px}
+.mark{display:flex;align-items:center;gap:10px;text-decoration:none;color:#fff}
+.mark svg{flex:none}
+.mark b{font-family:var(--f-display);font-weight:800;letter-spacing:.08em;font-size:16px}
+.mark span{font-size:12px;opacity:.85;display:block;letter-spacing:.02em}
+.top .sp{flex:1}
+.rolebox{display:flex;align-items:center;gap:8px;font-size:13px}
+.rolebox select{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:6px;padding:5px 8px;max-width:220px}
+.rolebox select option{color:#1d1a1b}
+.rolechip{background:rgba(255,255,255,.16);border-radius:99px;padding:3px 10px;font-weight:600}
+
+main{padding-block:22px 60px}
+.crumb{font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center;margin-bottom:10px}
+.crumb a{color:var(--muted)}
+
+/* Boutons */
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:7px;padding:7px 12px;cursor:pointer;font-weight:600;font-size:14px;white-space:nowrap}
+.btn:hover{border-color:var(--muted)}
+.btn.pri{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
+.btn.pri:hover{filter:brightness(1.07)}
+.btn.ok{background:var(--ok);color:#fff;border-color:var(--ok)}
+.btn.bad{color:var(--crit);border-color:var(--crit)}
+.btn.sm{padding:4px 9px;font-size:13px}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+
+/* KPIs */
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:16px 0 22px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.kpi .v{font-family:var(--f-display);font-size:28px;font-weight:800;line-height:1.1}
+.kpi .l{font-size:12.5px;color:var(--muted);margin-top:2px}
+.kpi.alert .v{color:var(--crit)}
+@media (max-width:820px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.sechead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0 12px}
+.sechead h2{font-size:19px}
+.sechead .sp{flex:1}
+.label{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700}
+
+/* Cartes chantier */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px}
+.pcard{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:10px;text-decoration:none;color:inherit;cursor:pointer;min-width:0}
+.pcard:hover{border-color:var(--brand)}
+.pcard .h{display:flex;gap:8px;align-items:flex-start}
+.pcard h3{font-size:17px;flex:1;min-width:0}
+.pcard .meta{font-size:13px;color:var(--muted)}
+.pcard .row{display:flex;justify-content:space-between;font-size:13px;gap:8px}
+.big{font-family:var(--f-display);font-weight:800;font-size:30px;line-height:1}
+
+.pill{display:inline-flex;align-items:center;gap:5px;border-radius:99px;padding:2px 9px;font-size:12px;font-weight:700;white-space:nowrap}
+.pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.p-ok{background:var(--ok-soft);color:var(--ok)} .p-warn{background:var(--warn-soft);color:var(--warn)} .p-crit{background:var(--crit-soft);color:var(--crit)} .p-info{background:var(--info-soft);color:var(--info)} .p-mute{background:var(--sunk);color:var(--muted)}
+.tag{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;border:1px dashed var(--muted);color:var(--muted);border-radius:4px;padding:1px 6px}
+
+/* Barre de progression : validé plein, déclaré en hachure, prévu en repère */
+.prog{position:relative;height:8px;background:var(--bar);border-radius:5px;overflow:hidden}
+.prog .rep{position:absolute;inset:0 auto 0 0;background:repeating-linear-gradient(135deg,var(--fill) 0 3px,transparent 3px 6px);opacity:.45}
+.prog .val{position:absolute;inset:0 auto 0 0;background:var(--fill)}
+.prog .plan{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--ink)}
+
+/* Fiche chantier */
+.phead{position:sticky;top:calc(env(safe-area-inset-top,0px) + 56px);z-index:5;background:var(--bg);padding-block:10px 0;border-bottom:1px solid var(--line);margin-bottom:18px}
+.phead .l1{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap}
+.phead h1{font-size:26px}
+.phead .sub{color:var(--muted);font-size:14px}
+.phead .stats{display:flex;gap:22px;margin-left:auto;flex-wrap:wrap}
+.stat .v{font-family:var(--f-display);font-weight:800;font-size:22px;line-height:1}
+.stat .l{font-size:12px;color:var(--muted)}
+.tabs{display:flex;gap:2px;overflow-x:auto;margin-top:12px;scrollbar-width:none}
+.tabs a{padding:9px 12px;text-decoration:none;color:var(--muted);font-weight:600;border-bottom:3px solid transparent;white-space:nowrap;font-size:14px}
+.tabs a.on{color:var(--ink);border-bottom-color:var(--brand)}
+.tabs .count{font-family:var(--f-mono);font-size:11px;background:var(--brand);color:var(--brand-ink);border-radius:99px;padding:1px 6px;margin-left:4px}
+
+/* Lots */
+.lot{background:var(--surface);border:1px solid var(--line);border-radius:10px;margin-bottom:12px;overflow:hidden}
+.lot>.lh{display:flex;align-items:center;gap:12px;padding:12px 14px;flex-wrap:wrap;cursor:pointer}
+.lot .code{font-family:var(--f-mono);font-size:12px;background:var(--sunk);border-radius:4px;padding:2px 6px;color:var(--muted)}
+.lot .nm{font-weight:700;font-size:15.5px}
+.lot .co{color:var(--muted);font-size:13.5px}
+.lot .pct{font-family:var(--f-display);font-weight:800;font-size:20px;min-width:56px;text-align:right}
+.lot .pbar{width:140px}
+.lot.closed table{display:none}
+.tbl-wrap{overflow-x:auto}
+table.t{width:100%;border-collapse:collapse;font-size:14px}
+table.t th{text-align:left;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:700;padding:7px 10px;border-top:1px solid var(--line);background:var(--sunk)}
+table.t td{padding:8px 10px;border-top:1px solid var(--line);vertical-align:top}
+table.t td.r,table.t th.r{text-align:right}
+table.t tr.late td:first-child{box-shadow:inset 3px 0 0 var(--crit)}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.rem{font-size:13px;color:var(--muted);margin-top:2px}
+
+/* Planning */
+.gantt{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow-x:auto}
+.g-inner{position:relative}
+.g-row{display:flex;border-top:1px solid var(--line);min-height:30px;align-items:stretch}
+.g-row.lotrow{background:var(--sunk);font-weight:700}
+.g-lab{flex:none;width:250px;padding:6px 10px;font-size:13px;position:sticky;left:0;background:inherit;z-index:2;border-right:1px solid var(--line);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.g-row:not(.lotrow) .g-lab{background:var(--surface)}
+.g-tl{position:relative;flex:none}
+.g-bar{position:absolute;top:8px;height:14px;border-radius:3px;background:var(--bar);overflow:hidden}
+.g-bar i{position:absolute;inset:0 auto 0 0;background:var(--fill)}
+.g-bar.late{outline:1.5px solid var(--crit)}
+.g-scale{display:flex;position:sticky;top:0;z-index:3;background:var(--surface)}
+.g-scale .g-lab{border-bottom:1px solid var(--line);font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:700}
+.g-wk{position:absolute;top:0;bottom:0;border-left:1px solid var(--line);font-size:11px;color:var(--muted);padding:6px 4px;font-family:var(--f-mono)}
+.g-today{position:absolute;top:0;bottom:0;width:2px;background:var(--crit);z-index:1}
+.g-deliv{position:absolute;top:0;bottom:0;width:0;border-left:2px dashed var(--ink);z-index:1}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:10px 0}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{display:inline-block;width:18px;height:8px;border-radius:2px}
+
+/* Listes / cartes génériques */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px}
+.stack{display:flex;flex-direction:column;gap:10px}
+.item{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start}
+.item .body{flex:1;min-width:220px}
+.item .t1{font-weight:700}
+.item .acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.sev{width:4px;align-self:stretch;border-radius:2px;flex:none}
+.sev.majeure{background:var(--crit)} .sev.moyenne{background:var(--warn)} .sev.mineure{background:var(--info)}
+.hist{font-size:12.5px;color:var(--muted);margin-top:6px;border-left:2px solid var(--line);padding-left:8px}
+.photos{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.photos img{width:72px;height:72px;object-fit:cover;border-radius:6px;cursor:zoom-in;background:var(--sunk);border:1px solid var(--line)}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.filters select,.filters input{background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:6px 9px;font-size:14px}
+.empty{border:1.5px dashed var(--line);border-radius:10px;padding:28px 18px;text-align:center;color:var(--muted)}
+.empty b{color:var(--ink);display:block;font-size:16px;margin-bottom:4px}
+.two{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px}
+@media (max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+.wa{white-space:pre-wrap;font-family:var(--f-mono);font-size:12.5px;background:var(--sunk);border-radius:8px;padding:12px;max-height:340px;overflow:auto}
+
+/* Fenêtre */
+.ov{position:fixed;inset:0;background:rgba(15,10,12,.55);z-index:50;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:max(24px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 24px max(12px,env(safe-area-inset-left,0px))}
+.dlg{background:var(--surface);border-radius:12px;width:100%;max-width:560px;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.dlg h3{font-size:19px;margin-bottom:14px}
+.dlg.wide{max-width:900px}
+.fld{display:flex;flex-direction:column;gap:4px;margin-bottom:12px;min-width:0}
+.fld label{font-size:13px;font-weight:600;color:var(--muted)}
+.fld input,.fld select,.fld textarea{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px;width:100%}
+.fld textarea{min-height:76px;resize:vertical}
+.frow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media (max-width:480px){.frow{grid-template-columns:minmax(0,1fr)}}
+.dacts{display:flex;gap:8px;justify-content:flex-end;margin-top:6px;flex-wrap:wrap}
+.dacts .sp{flex:1}
+.err{color:var(--crit);font-size:13.5px;margin:6px 0}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:8px;font-weight:600;z-index:60;font-size:14px}
+.zoom img{max-width:100%;max-height:80vh;display:block;margin:0 auto;border-radius:8px}
+.cotbl input{width:70px}
+.notice{background:var(--warn-soft);color:var(--warn);border-radius:8px;padding:10px 12px;font-size:14px;margin-bottom:14px}
+@media (max-width:600px){.phead h1{font-size:21px}.phead .stats{margin-left:0}.lot .pbar{width:90px}.g-lab{width:150px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+
+<header class="top">
+  <div class="wrap">
+    <a class="mark" href="#tableau" aria-label="Tableau de bord">
+      <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect x="1" y="1" width="28" height="28" rx="5" fill="none" stroke="#fff" stroke-width="2"/><path d="M8 20V10h5M17 10v10h5" stroke="#fff" stroke-width="2.4" fill="none"/></svg>
+      <div><b>CHATTAL</b><span>Pilotage des chantiers</span></div>
+    </a>
+    <div class="sp"></div>
+    <div class="rolebox" id="rolebox"></div>
+  </div>
+</header>
+<main class="wrap" id="app">
+  <div class="empty" style="margin-top:30px"><b>Chargement des chantiers…</b>Connexion à la base partagée.</div>
+</main>
+<div id="modal"></div>
+<div id="toast" class="toast" hidden></div>
+
+<script>
+// Modèle de découpage « Carrefour Market standard » — lots, entreprises par défaut, tâches.
+// s / e = début et fin en fraction de la durée totale (début → livraison). w = poids.
+var TPL_CRFM = [
+  { code: "GO", name: "Gros œuvre / second œuvre", w: 22, tasks: [
+    ["Démolition et dépose", 0, 0.12, 2],
+    ["Maçonnerie et reprises", 0.05, 0.25, 3],
+    ["Enduits et plâtre", 0.2, 0.45, 2],
+    ["Faux plafonds", 0.4, 0.75, 2],
+    ["Carrelage et revêtements de sol", 0.45, 0.8, 3],
+    ["Nettoyage final", 0.86, 0.95, 1]
+  ]},
+  { code: "ETA", name: "Étanchéité", w: 3, tasks: [
+    ["Étanchéité WC / sanitaires", 0.3, 0.38, 1],
+    ["Étanchéité chambres froides", 0.32, 0.42, 1]
+  ]},
+  { code: "PLB", name: "Plomberie / PCI", w: 8, tasks: [
+    ["Réseaux EF / EC et évacuations", 0.12, 0.45, 3],
+    ["RIA et réseau PCI", 0.2, 0.6, 2],
+    ["Appareils sanitaires et raccordements", 0.65, 0.82, 1]
+  ]},
+  { code: "CVC", name: "CVC / désenfumage", w: 9, tasks: [
+    ["Gaines de désenfumage", 0.18, 0.45, 2],
+    ["Réseaux aérauliques", 0.3, 0.65, 2],
+    ["Équipements, raccordements et mise en service", 0.6, 0.85, 2]
+  ]},
+  { code: "CFO", name: "CFO", w: 12, tasks: [
+    ["Chemins de câbles", 0.18, 0.35, 1],
+    ["Tirage de câbles", 0.26, 0.55, 2],
+    ["Tableaux électriques", 0.5, 0.72, 2],
+    ["Éclairage et blocs de secours", 0.55, 0.8, 2],
+    ["Raccordements et mise sous tension", 0.75, 0.86, 1]
+  ]},
+  { code: "CFA", name: "CFA / courants faibles", w: 5, tasks: [
+    ["Chemins de câbles et tirages", 0.26, 0.55, 2],
+    ["Équipements : vidéo, alarme, réseau", 0.6, 0.85, 2]
+  ]},
+  { code: "MET", name: "Menuiserie métallique", w: 4, tasks: [
+    ["Portes coupe-feu", 0.5, 0.75, 1],
+    ["Garde-corps et grilles", 0.55, 0.8, 1]
+  ]},
+  { code: "ALU", name: "Menuiserie aluminium", w: 3, tasks: [
+    ["Cloisons et châssis aluminium", 0.5, 0.78, 1]
+  ]},
+  { code: "BOIS", name: "Menuiserie bois", w: 2, tasks: [
+    ["Portes et habillages bois", 0.55, 0.8, 1]
+  ]},
+  { code: "PEI", name: "Peinture", w: 5, tasks: [
+    ["Enduits de finition", 0.45, 0.65, 1],
+    ["Peinture intérieure", 0.6, 0.86, 2]
+  ]},
+  { code: "FRD", name: "Froid commercial", w: 15, tasks: [
+    ["Chambres froides", 0.35, 0.65, 2],
+    ["Circuits frigorifiques", 0.45, 0.75, 2],
+    ["Meubles frigorifiques et mise en froid", 0.7, 0.88, 2]
+  ]},
+  { code: "EQP", name: "Équipements : rayonnage, caisses, mobilier", w: 8, tasks: [
+    ["Rayonnage", 0.75, 0.9, 2],
+    ["Caisses et mobilier", 0.8, 0.92, 1]
+  ]}
+];
+
+function addDays(iso, n) {
+  var d = new Date(iso + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+function daysBetween(a, b) {
+  return Math.round((new Date(b + "T12:00:00Z") - new Date(a + "T12:00:00Z")) / 86400000);
+}
+function rid(prefix) {
+  var s = "";
+  var c = "abcdefghijklmnopqrstuvwxyz0123456789";
+  for (var i = 0; i < 10; i++) s += c[Math.floor(Math.random() * c.length)];
+  return prefix + s;
+}
+// Construit les documents lots + tâches d'un chantier à partir du modèle.
+function buildFromTemplate(projectId, start, delivery, companies) {
+  var D = Math.max(daysBetween(start, delivery), 7);
+  var lots = [], tasks = [];
+  TPL_CRFM.forEach(function (L, li) {
+    var lotId = rid("l");
+    lots.push({ id: lotId, data: { projectId: projectId, code: L.code, name: L.name, company: (companies && companies[L.code]) || "À attribuer", contact: "", weight: L.w, order: li } });
+    L.tasks.forEach(function (T, ti) {
+      tasks.push({ id: rid("t"), data: { projectId: projectId, lotId: lotId, title: T[0], start: addDays(start, Math.round(T[1] * D)), end: addDays(start, Math.max(Math.round(T[2] * D), Math.round(T[1] * D) + 1)), weight: T[3], verified: 0, remarks: "", order: ti } });
+    });
+  });
+  return { lots: lots, tasks: tasks };
+}
+if (typeof module !== "undefined") module.exports = { TPL_CRFM: TPL_CRFM, buildFromTemplate: buildFromTemplate, addDays: addDays, rid: rid };
+
+</script>
+<script>
+(function(){
+"use strict";
+var TZ = "Africa/Casablanca";
+var S = { projects:{}, lots:{}, tasks:{}, updates:{}, reserves:{}, logs:{} };
+var loaded = {}; var COLS = Object.keys(S);
+var db = null, user = null, assets = null, downloads = null;
+var me = { id:null, admin:false, write:null };
+var view = { kind:"chattal", company:"" };   // rôle effectif
+var names = {};
+var ui = { openLots:{}, resFilter:"actives", resCo:"", portfolio:"" };
+var readOnlyData = false;
+
+// ---------- utilitaires ----------
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function today(){return new Intl.DateTimeFormat("en-CA",{timeZone:TZ,year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());}
+function fd(iso){if(!iso)return "—";var p=iso.slice(0,10).split("-");return p[2]+"/"+p[1]+"/"+p[0];}
+function fds(iso){if(!iso)return "—";var p=iso.slice(0,10).split("-");return p[2]+"/"+p[1];}
+function fdt(ts){if(!ts)return "";var d=new Date(ts);return new Intl.DateTimeFormat("fr-FR",{timeZone:TZ,day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}).format(d);}
+function pct(n){return Math.round(n||0)+" %";}
+function clamp(n){n=Number(n);if(!isFinite(n))return 0;return Math.max(0,Math.min(100,n));}
+function list(col,f){var o=S[col],a=[];for(var k in o){var d=o[k];if(!f||f(d))a.push(d);}return a;}
+function byOrder(a,b){return (a.order||0)-(b.order||0);}
+function toast(msg){var t=document.getElementById("toast");t.textContent=msg;t.hidden=false;clearTimeout(toast._t);toast._t=setTimeout(function(){t.hidden=true;},2600);}
+function nameOf(id){if(!id)return "Exemple";return names[id]||"Utilisateur";}
+function isExample(p){return !!(p&&p.example);}
+
+// ---------- calculs d'avancement ----------
+function taskPlanned(t,on){on=on||today();if(!t.start||!t.end)return 0;if(on<t.start)return 0;if(on>=t.end)return 100;var tot=daysBetween(t.start,t.end)||1;return clamp(daysBetween(t.start,on)/tot*100);}
+function pendingFor(taskId){return list("updates",function(u){return u.taskId===taskId&&u.status==="soumis";}).sort(function(a,b){return (b.at||"")<(a.at||"")?-1:1;})[0];}
+function taskReported(t){var p=pendingFor(t.id);return p?p.pct:t.verified||0;}
+function lotTasks(lotId){return list("tasks",function(t){return t.lotId===lotId;}).sort(byOrder);}
+function lotStats(lot){var ts=lotTasks(lot.id),w=0,v=0,r=0,pl=0;ts.forEach(function(t){var tw=Number(t.weight)||1;w+=tw;v+=tw*(t.verified||0);r+=tw*taskReported(t);pl+=tw*taskPlanned(t);});
+  if(!w)return {v:0,r:0,pl:0,n:0};return {v:v/w,r:r/w,pl:pl/w,n:ts.length};}
+function projLots(pid){return list("lots",function(l){return l.projectId===pid;}).sort(byOrder);}
+function projStats(p){var ls=projLots(p.id),W=0,V=0,R=0,PL=0;ls.forEach(function(l){var s=lotStats(l);if(!s.n)return;var w=Number(l.weight)||1;W+=w;V+=w*s.v;R+=w*s.r;PL+=w*s.pl;});
+  var st=W?{v:V/W,r:R/W,pl:PL/W}:{v:0,r:0,pl:0};
+  st.late=list("tasks",function(t){return t.projectId===p.id&&t.end&&t.end<today()&&(t.verified||0)<100;}).length;
+  st.pending=list("updates",function(u){return u.projectId===p.id&&u.status==="soumis";}).length;
+  st.res=list("reserves",function(r){return r.projectId===p.id&&r.status!=="levee";}).length;
+  st.resVerif=list("reserves",function(r){return r.projectId===p.id&&r.status==="a_verifier";}).length;
+  st.left=p.delivery?daysBetween(today(),p.delivery):null;
+  var gap=st.v-st.pl; st.health = p.status==="Livré"?"done":(gap<-10?"crit":(gap<-5?"warn":"ok"));
+  return st;}
+function healthPill(h){return h==="done"?'<span class="pill p-info">Livré</span>':h==="crit"?'<span class="pill p-crit">En retard</span>':h==="warn"?'<span class="pill p-warn">À surveiller</span>':'<span class="pill p-ok">Dans les temps</span>';}
+function progBar(v,r,pl){return '<div class="prog" role="img" aria-label="Validé '+Math.round(v)+' %"><div class="rep" style="width:'+clamp(r)+'%"></div><div class="val" style="width:'+clamp(v)+'%"></div>'+(pl!=null?'<div class="plan" style="left:calc('+clamp(pl)+'% - 1px)"></div>':'')+'</div>';}
+
+// ---------- rôles ----------
+function companies(pid){var s={};list("lots",function(l){return !pid||l.projectId===pid;}).forEach(function(l){if(l.company&&l.company!=="À attribuer")s[l.company]=1;});return Object.keys(s).sort();}
+function isChattal(){return view.kind==="chattal";}
+function isCo(){return view.kind==="entreprise";}
+function isClient(){return view.kind==="client";}
+function visibleProjects(){var ps=list("projects");if(isCo())ps=ps.filter(function(p){return projLots(p.id).some(function(l){return l.company===view.company;});});
+  if(ui.portfolio)ps=ps.filter(function(p){return p.portfolio===ui.portfolio;});
+  return ps.sort(function(a,b){return (a.delivery||"")<(b.delivery||"")?-1:1;});}
+function lsGet(k){try{return localStorage.getItem(k);}catch(e){return null;}}
+function lsSet(k,v){try{localStorage.setItem(k,v);}catch(e){}}
+
+function renderRole(){
+  var box=document.getElementById("rolebox"),cos=companies();
+  if(me.admin){
+    var opts='<option value="chattal">CHATTAL — coordination</option><option value="client">Vue client Label\'Vie</option>'+cos.map(function(c){return '<option value="co:'+esc(c)+'">Entreprise : '+esc(c)+'</option>';}).join("");
+    box.innerHTML='<label for="asrole" style="opacity:.85">Voir comme</label><select id="asrole">'+opts+'</select>';
+    var sel=document.getElementById("asrole");sel.value=view.kind==="entreprise"?"co:"+view.company:view.kind;
+    sel.onchange=function(){var v=sel.value;if(v.indexOf("co:")===0){view={kind:"entreprise",company:v.slice(3)};}else view={kind:v,company:""};render();};
+  } else if(view.kind==="entreprise"){
+    box.innerHTML='<label for="asco" style="opacity:.85">Mon entreprise</label><select id="asco"><option value="">Choisir…</option>'+cos.map(function(c){return '<option>'+esc(c)+'</option>';}).join("")+'</select>';
+    var s2=document.getElementById("asco");s2.value=view.company;s2.onchange=function(){view.company=s2.value;lsSet("cpc-co",s2.value);render();};
+  } else box.innerHTML='<span class="rolechip">Espace client</span>';
+}
+
+// ---------- routage ----------
+function route(){var h=(location.hash||"").replace(/^#/,"");var m=h.match(/^chantier-([a-z0-9]+)(?:-([a-z]+))?$/);if(m)return {page:"p",id:m[1],tab:m[2]||"lots"};return {page:"home"};}
+window.addEventListener("hashchange",function(){render();window.scrollTo(0,0);});
+
+// ---------- rendu ----------
+function render(){
+  renderRole();
+  var app=document.getElementById("app");
+  if(!db){app.innerHTML='<div class="empty" style="margin-top:30px"><b>Base de données indisponible</b>Ouvrez cette page dans claude.ai, connecté à votre compte, pour accéder aux chantiers.</div>';return;}
+  if(COLS.some(function(c){return !loaded[c];})&&!render._timedOut){return;}
+  if(isCo()&&!view.company){app.innerHTML='<div class="empty" style="margin-top:30px"><b>Choisissez votre entreprise</b>Sélectionnez-la en haut à droite pour voir vos lots, déclarer votre avancement et répondre aux réserves.</div>';return;}
+  var r=route();
+  if(r.page==="p"&&S.projects[r.id])app.innerHTML=pageProject(S.projects[r.id],r.tab);
+  else app.innerHTML=pageHome();
+  bind();
+}
+
+function pageHome(){
+  var ps=visibleProjects(),act=ps.filter(function(p){return p.status!=="Livré";});
+  var stats=act.map(projStats),late=stats.filter(function(s){return s.health==="crit";}).length;
+  var pend=stats.reduce(function(a,s){return a+s.pending;},0),res=stats.reduce(function(a,s){return a+s.res;},0);
+  var soon=stats.filter(function(s){return s.left!=null&&s.left>=0&&s.left<=30;}).length;
+  var h='<div class="sechead"><div><div class="label">'+(isCo()?esc(view.company):isClient()?"Label'Vie":"CHATTAL Ingénierie & Coordination")+'</div><h1 style="font-size:28px">Tableau de bord</h1></div><div class="sp"></div>';
+  if(isChattal()&&!readOnlyData)h+='<button class="btn pri" data-act="newp">+ Nouveau chantier</button>';
+  h+='</div>';
+  h+='<div class="kpis">'+
+    kpi(act.length,"Chantiers actifs")+kpi(late,"Chantiers en retard",late>0)+
+    (isClient()?kpi(soon,"Livraisons sous 30 jours"):kpi(pend,isCo()?"Déclarations en attente":"Avancements à valider",pend>0))+
+    kpi(res,"Réserves ouvertes",res>0)+(isClient()?kpi(ps.length-act.length,"Chantiers livrés"):kpi(soon,"Livraisons sous 30 jours"))+'</div>';
+  var ports={};list("projects").forEach(function(p){if(p.portfolio)ports[p.portfolio]=1;});
+  h+='<div class="sechead"><h2>Chantiers</h2><div class="sp"></div>';
+  if(Object.keys(ports).length>1)h+='<select id="fport" class="btn sm" aria-label="Portefeuille"><option value="">Tous les portefeuilles</option>'+Object.keys(ports).map(function(x){return '<option'+(ui.portfolio===x?" selected":"")+'>'+esc(x)+'</option>';}).join("")+'</select>';
+  h+='</div>';
+  if(!ps.length){h+='<div class="empty"><b>Aucun chantier pour le moment</b>'+(isChattal()?'Créez le premier avec « Nouveau chantier » : le découpage Carrefour Market standard (12 lots) est proposé par défaut.':'Les chantiers qui vous sont attribués apparaîtront ici.')+'</div>';return h;}
+  h+='<div class="grid">'+ps.map(function(p){var s=projStats(p);
+    var left=s.left==null?"—":s.left<0?"Échéance dépassée de "+(-s.left)+" j":"J-"+s.left;
+    return '<a class="pcard" href="#chantier-'+p.id+'"><div class="h"><h3>'+esc(p.name)+'</h3>'+healthPill(s.health)+'</div>'+
+      '<div class="meta">'+esc(p.client||"")+(p.code?' · <span class="num">'+esc(p.code)+'</span>':'')+(isExample(p)?' <span class="tag">Exemple</span>':'')+'</div>'+
+      '<div style="display:flex;align-items:flex-end;gap:10px"><div class="big num">'+Math.round(s.v)+'<span style="font-size:16px"> %</span></div><div class="small muted" style="padding-bottom:3px">validé · prévu '+Math.round(s.pl)+' %</div></div>'+
+      progBar(s.v,s.r,s.pl)+
+      '<div class="row"><span>Livraison <b class="num">'+fd(p.delivery)+'</b></span><span class="'+(s.left!=null&&s.left<7?"":"muted")+'">'+left+'</span></div>'+
+      '<div class="row muted"><span>'+s.late+' tâche(s) en retard</span><span>'+s.res+' réserve(s)</span>'+(!isClient()&&s.pending?'<span style="color:var(--brand);font-weight:700">'+s.pending+' à valider</span>':'')+'</div></a>';}).join("")+'</div>';
+  if(!isClient()){var pr=priorities(ps);if(pr.length)h+='<div class="sechead" style="margin-top:26px"><h2>Priorités des 7 prochains jours</h2></div><div class="card tbl-wrap"><table class="t"><thead><tr><th>Échéance</th><th>Chantier</th><th>Lot</th><th>Tâche</th><th class="r">Validé</th></tr></thead><tbody>'+pr.map(function(t){var p=S.projects[t.projectId],l=S.lots[t.lotId];return '<tr class="'+(t.end<today()?"late":"")+'"><td class="num">'+fds(t.end)+'</td><td>'+esc(p?p.name:"")+'</td><td>'+esc(l?l.name+" · "+l.company:"")+'</td><td>'+esc(t.title)+'</td><td class="r num">'+pct(t.verified)+'</td></tr>';}).join("")+'</tbody></table></div>';}
+  return h;
+}
+function kpi(v,l,alert){return '<div class="kpi'+(alert?" alert":"")+'"><div class="v num">'+v+'</div><div class="l">'+l+'</div></div>';}
+function priorities(ps){var ids={};ps.forEach(function(p){if(p.status!=="Livré")ids[p.id]=1;});var lim=addDays(today(),7);
+  return list("tasks",function(t){var l=S.lots[t.lotId];return ids[t.projectId]&&(t.verified||0)<100&&t.end&&t.end<=lim&&(!isCo()||(l&&l.company===view.company));}).sort(function(a,b){return a.end<b.end?-1:1;}).slice(0,14);}
+
+// ---------- fiche chantier ----------
+function pageProject(p,tab){
+  var s=projStats(p),tabs=[["lots","Lots & avancement"],["planning","Planning"]];
+  if(isChattal())tabs.push(["validation","Validations"]);
+  tabs.push(["reserves","Réserves"]);
+  if(!isClient())tabs.push(["journal","Journal"]);
+  if(!isCo())tabs.push(["rapport","Rapport"]);
+  if(!tabs.some(function(t){return t[0]===tab;}))tab="lots";
+  var left=s.left==null?"—":s.left<0?"+"+(-s.left)+" j":"J-"+s.left;
+  var h='<div class="crumb"><a href="#tableau">Tableau de bord</a><span>/</span><span>'+esc(p.portfolio||"")+'</span></div>';
+  if(isExample(p))h+='<div class="notice">Chantier d\'exemple pour la prise en main. Les entreprises, dates et avancements sont fictifs.'+(isChattal()?' Supprimez-le depuis « Modifier » quand vos chantiers réels sont créés.':'')+'</div>';
+  h+='<div class="phead"><div class="l1"><div><div class="sub">'+esc(p.client||"")+(p.code?' · <span class="num">'+esc(p.code)+'</span>':'')+' · '+esc(p.status||"Travaux")+'</div><h1>'+esc(p.name)+'</h1></div>'+
+    '<div class="stats"><div class="stat"><div class="v num">'+Math.round(s.v)+' %</div><div class="l">validé</div></div><div class="stat"><div class="v num">'+Math.round(s.pl)+' %</div><div class="l">prévu ce jour</div></div><div class="stat"><div class="v num">'+fds(p.delivery)+'</div><div class="l">livraison · '+left+'</div></div><div class="stat" style="align-self:center">'+healthPill(s.health)+'</div>'+
+    (isChattal()&&!readOnlyData?'<button class="btn sm" style="align-self:center" data-act="editp" data-id="'+p.id+'">Modifier</button>':'')+'</div></div>'+
+    '<div style="margin-top:10px">'+progBar(s.v,s.r,s.pl)+'</div>'+
+    '<nav class="tabs">'+tabs.map(function(t){var c=t[0]==="validation"&&s.pending?'<span class="count">'+s.pending+'</span>':t[0]==="reserves"&&s.res?'<span class="count">'+s.res+'</span>':'';return '<a class="'+(t[0]===tab?"on":"")+'" href="#chantier-'+p.id+'-'+t[0]+'">'+t[1]+c+'</a>';}).join("")+'</nav></div>';
+  if(tab==="lots")h+=tabLots(p);else if(tab==="planning")h+=tabPlanning(p);else if(tab==="validation")h+=tabValidation(p);else if(tab==="reserves")h+=tabReserves(p);else if(tab==="journal")h+=tabJournal(p);else if(tab==="rapport")h+=tabRapport(p);
+  return h;
+}
+
+function tabLots(p){
+  var ls=projLots(p.id);if(isCo())ls=ls.filter(function(l){return l.company===view.company;});
+  var h='<div class="sechead"><div class="legend" style="margin:0"><span><i class="sw" style="background:var(--fill)"></i>Validé CHATTAL</span><span><i class="sw" style="background:repeating-linear-gradient(135deg,var(--fill) 0 3px,transparent 3px 6px);opacity:.6"></i>Déclaré, en attente</span><span><i class="sw" style="width:2px;background:var(--ink)"></i>Prévu ce jour</span></div><div class="sp"></div>';
+  if(isChattal()&&!readOnlyData)h+='<button class="btn sm" data-act="newlot" data-p="'+p.id+'">+ Lot</button>';
+  h+='</div>';
+  if(!ls.length)return h+'<div class="empty"><b>Aucun lot</b>'+(isChattal()?'Ajoutez un lot ou recréez le chantier à partir du modèle Carrefour Market.':'Aucun lot ne vous est attribué sur ce chantier.')+'</div>';
+  ls.forEach(function(l){var st=lotStats(l),ts=lotTasks(l.id),open=ui.openLots[l.id]!==undefined?ui.openLots[l.id]:(isCo()||ls.length<=4);
+    h+='<section class="lot'+(open?"":" closed")+'"><div class="lh" data-act="togglelot" data-id="'+l.id+'" role="button" tabindex="0" aria-expanded="'+open+'"><span class="code">'+esc(l.code||"LOT")+'</span><div style="flex:1;min-width:160px"><div class="nm">'+esc(l.name)+'</div><div class="co">'+esc(l.company)+(l.contact&&!isClient()?' · '+esc(l.contact):'')+'</div></div>'+
+      '<div class="pbar">'+progBar(st.v,st.r,st.pl)+'<div class="small muted" style="margin-top:3px">prévu '+Math.round(st.pl)+' %</div></div><div class="pct num">'+Math.round(st.v)+'%</div>'+
+      (isChattal()&&!readOnlyData?'<button class="btn sm ghost" data-act="editlot" data-id="'+l.id+'" aria-label="Modifier le lot">Modifier</button>':'')+'</div>';
+    h+='<div class="tbl-wrap"><table class="t"><thead><tr><th>Travaux</th><th>Début</th><th>Fin</th><th class="r">Prévu</th><th class="r">Validé</th>'+(isClient()?'':'<th class="r">Déclaré</th>')+'<th></th></tr></thead><tbody>';
+    ts.forEach(function(t){var pd=pendingFor(t.id),late=t.end&&t.end<today()&&(t.verified||0)<100,behind=taskPlanned(t)-(t.verified||0)>20;
+      h+='<tr class="'+(late?"late":"")+'"><td><div>'+esc(t.title)+(late?' <span class="pill p-crit">Hors délai</span>':behind?' <span class="pill p-warn">Retard</span>':'')+'</div>'+(t.remarks?'<div class="rem">Reste : '+esc(t.remarks)+'</div>':'')+'</td><td class="num small">'+fds(t.start)+'</td><td class="num small">'+fds(t.end)+'</td><td class="r num">'+pct(taskPlanned(t))+'</td><td class="r num"><b>'+pct(t.verified)+'</b></td>'+
+      (isClient()?'':'<td class="r num">'+(pd?'<span style="color:var(--brand)">'+pct(pd.pct)+'</span>':'—')+'</td>')+'<td class="r">';
+      if(isCo()&&!readOnlyData)h+='<button class="btn sm" data-act="declare" data-id="'+t.id+'"'+(pd?' title="Une déclaration est déjà en attente"':'')+'>Déclarer</button>';
+      if(isChattal()&&!readOnlyData)h+='<button class="btn sm ghost" data-act="edittask" data-id="'+t.id+'">Constat</button>';
+      h+='</td></tr>';});
+    if(!ts.length)h+='<tr><td colspan="7" class="muted">Aucune tâche.</td></tr>';
+    h+='</tbody></table></div>';
+    if(isChattal()&&!readOnlyData)h+='<div style="padding:8px 10px;border-top:1px solid var(--line)"><button class="btn sm ghost" data-act="newtask" data-lot="'+l.id+'">+ Tâche</button></div>';
+    h+='</section>';});
+  return h;
+}
+
+function tabPlanning(p){
+  var ts=list("tasks",function(t){return t.projectId===p.id&&t.start&&t.end;});
+  if(!ts.length)return '<div class="empty"><b>Planning vide</b>Ajoutez des tâches avec leurs dates de début et de fin.</div>';
+  var mn=p.start||ts.reduce(function(a,t){return t.start<a?t.start:a;},ts[0].start),mx=p.delivery||ts[0].end;ts.forEach(function(t){if(t.start<mn)mn=t.start;if(t.end>mx)mx=t.end;});
+  var days=daysBetween(mn,mx)+2,px=days>90?10:days>60?14:18,W=days*px;
+  function x(d){return daysBetween(mn,d)*px;}
+  var h='<div class="legend"><span><i class="sw" style="background:var(--bar)"></i>Durée prévue</span><span><i class="sw" style="background:var(--fill)"></i>Avancement validé</span><span><i class="sw" style="width:2px;background:var(--crit)"></i>Aujourd\'hui</span><span><i class="sw" style="width:0;border-left:2px dashed var(--ink)"></i>Livraison</span></div>';
+  h+='<div class="gantt"><div class="g-inner" style="width:'+(W+250)+'px">';
+  var wk='';for(var d=0;d<days;d+=7){wk+='<div class="g-wk" style="left:'+(d*px)+'px">'+fds(addDays(mn,d))+'</div>';}
+  h+='<div class="g-scale g-row" style="min-height:28px"><div class="g-lab">Lots et tâches</div><div class="g-tl" style="width:'+W+'px">'+wk+'</div></div>';
+  var t0=today(),tl=(t0>=mn&&t0<=mx)?'<div class="g-today" style="left:'+x(t0)+'px"></div>':'',dl=p.delivery?'<div class="g-deliv" style="left:'+x(p.delivery)+'px"></div>':'';
+  var ls=projLots(p.id);if(isCo())ls=ls.filter(function(l){return l.company===view.company;});
+  ls.forEach(function(l){var lt=lotTasks(l.id).filter(function(t){return t.start&&t.end;});if(!lt.length)return;var st=lotStats(l);
+    var a=lt.reduce(function(m,t){return t.start<m?t.start:m;},lt[0].start),b=lt.reduce(function(m,t){return t.end>m?t.end:m;},lt[0].end);
+    h+='<div class="g-row lotrow"><div class="g-lab" title="'+esc(l.name)+'">'+esc(l.name)+' · '+esc(l.company)+'</div><div class="g-tl" style="width:'+W+'px">'+tl+dl+'<div class="g-bar" style="left:'+x(a)+'px;width:'+Math.max((daysBetween(a,b)+1)*px,4)+'px;background:var(--line)"><i style="width:'+st.v+'%"></i></div></div></div>';
+    lt.forEach(function(t){var late=t.end<t0&&(t.verified||0)<100;
+      h+='<div class="g-row"><div class="g-lab" title="'+esc(t.title)+'">'+esc(t.title)+'</div><div class="g-tl" style="width:'+W+'px">'+tl+dl+'<div class="g-bar'+(late?" late":"")+'" title="'+esc(t.title)+' — '+fd(t.start)+' → '+fd(t.end)+' — '+pct(t.verified)+'" style="left:'+x(t.start)+'px;width:'+Math.max((daysBetween(t.start,t.end)+1)*px,4)+'px"><i style="width:'+clamp(t.verified)+'%"></i></div></div></div>';});});
+  h+='</div></div>';
+  return h;
+}
+
+function tabValidation(p){
+  var ups=list("updates",function(u){return u.projectId===p.id;}).sort(function(a,b){return (b.at||"")<(a.at||"")?-1:1;});
+  var pend=ups.filter(function(u){return u.status==="soumis";}),done=ups.filter(function(u){return u.status!=="soumis";}).slice(0,25);
+  var h='<div class="sechead"><h2>Déclarations à valider</h2></div>';
+  if(!pend.length)h+='<div class="empty"><b>Rien à valider</b>Les déclarations d\'avancement des entreprises arrivent ici.</div>';
+  else h+='<div class="stack">'+pend.map(function(u){var t=S.tasks[u.taskId],l=t&&S.lots[t.lotId];return '<div class="item"><div class="body"><div class="t1">'+esc(t?t.title:"Tâche supprimée")+'</div><div class="small muted">'+esc(l?l.name+" · "+l.company:"")+' · '+fdt(u.at)+' par '+esc(nameOf(u.by))+'</div>'+
+    '<div style="margin-top:6px">Validé actuel <b class="num">'+pct(t&&t.verified)+'</b> → déclaré <b class="num" style="color:var(--brand)">'+pct(u.pct)+'</b></div>'+(u.note?'<div class="small" style="margin-top:4px">« '+esc(u.note)+' »</div>':'')+photosHtml(u.photos)+'</div>'+
+    '<div class="acts"><button class="btn ok sm" data-act="approve" data-id="'+u.id+'">Valider</button><button class="btn sm" data-act="adjust" data-id="'+u.id+'">Ajuster</button><button class="btn bad sm" data-act="reject" data-id="'+u.id+'">Refuser</button></div></div>';}).join("")+'</div>';
+  h+='<div class="sechead" style="margin-top:24px"><h2>Historique</h2></div>';
+  if(!done.length)h+='<p class="muted">Aucune décision enregistrée.</p>';
+  else h+='<div class="card tbl-wrap" style="padding:0"><table class="t"><thead><tr><th>Date</th><th>Tâche</th><th class="r">Déclaré</th><th class="r">Retenu</th><th>Décision</th><th>Par</th></tr></thead><tbody>'+done.map(function(u){var t=S.tasks[u.taskId];return '<tr><td class="num small">'+fdt(u.reviewedAt||u.at)+'</td><td>'+esc(t?t.title:"—")+(u.reviewNote?'<div class="rem">'+esc(u.reviewNote)+'</div>':'')+'</td><td class="r num">'+(u.source==="constat"?"—":pct(u.pct))+'</td><td class="r num">'+(u.status==="rejeté"?"—":pct(u.kept!=null?u.kept:u.pct))+'</td><td>'+(u.status==="rejeté"?'<span class="pill p-crit">Refusé</span>':u.source==="constat"?'<span class="pill p-info">Constat</span>':'<span class="pill p-ok">Validé</span>')+'</td><td class="small">'+esc(nameOf(u.reviewedBy))+'</td></tr>';}).join("")+'</tbody></table></div>';
+  return h;
+}
+
+var RS={ouverte:["Ouverte","p-crit"],en_cours:["En correction","p-warn"],a_verifier:["À vérifier","p-info"],levee:["Levée","p-ok"]};
+function tabReserves(p){
+  var rs=list("reserves",function(r){return r.projectId===p.id;});
+  if(isCo())rs=rs.filter(function(r){return r.company===view.company;});
+  var f=ui.resFilter;rs=rs.filter(function(r){return f==="toutes"?true:f==="actives"?r.status!=="levee":r.status===f;});
+  if(ui.resCo)rs=rs.filter(function(r){return r.company===ui.resCo;});
+  var sevO={majeure:0,moyenne:1,mineure:2};rs.sort(function(a,b){return (sevO[a.severity]-sevO[b.severity])||((a.due||"")<(b.due||"")?-1:1);});
+  var h='<div class="filters"><select id="rf" aria-label="Statut"><option value="actives">Non levées</option><option value="ouverte">Ouvertes</option><option value="en_cours">En correction</option><option value="a_verifier">À vérifier</option><option value="levee">Levées</option><option value="toutes">Toutes</option></select>';
+  if(!isCo())h+='<select id="rc" aria-label="Entreprise"><option value="">Toutes les entreprises</option>'+companies(p.id).map(function(c){return '<option'+(ui.resCo===c?" selected":"")+'>'+esc(c)+'</option>';}).join("")+'</select>';
+  h+='<div style="flex:1"></div>'+(isChattal()&&!readOnlyData?'<button class="btn pri sm" data-act="newres" data-p="'+p.id+'">+ Réserve</button>':'')+'</div>';
+  if(!rs.length)return h+'<div class="empty"><b>Aucune réserve dans ce filtre</b>'+(isChattal()?'Créez une réserve lors d\'une visite : elle est affectée à l\'entreprise, qui la corrige, puis CHATTAL la lève.':'')+'</div>';
+  h+='<div class="stack">'+rs.map(function(r){var l=S.lots[r.lotId],st=RS[r.status]||RS.ouverte,late=r.due&&r.due<today()&&r.status!=="levee";
+    var acts='';
+    if(!readOnlyData){
+      if(isCo()&&r.status==="ouverte")acts+='<button class="btn sm" data-act="rstep" data-id="'+r.id+'" data-to="en_cours">Prendre en charge</button>';
+      if(isCo()&&(r.status==="ouverte"||r.status==="en_cours"))acts+='<button class="btn pri sm" data-act="rdone" data-id="'+r.id+'">Correction terminée</button>';
+      if(isChattal()&&r.status==="a_verifier")acts+='<button class="btn ok sm" data-act="rstep" data-id="'+r.id+'" data-to="levee">Lever</button><button class="btn bad sm" data-act="rrefuse" data-id="'+r.id+'">Refuser la correction</button>';
+      if(isChattal()&&r.status!=="levee"&&r.status!=="a_verifier")acts+='<button class="btn sm ghost" data-act="rstep" data-id="'+r.id+'" data-to="levee">Lever directement</button>';
+      if(isChattal())acts+='<button class="btn sm ghost" data-act="editres" data-id="'+r.id+'">Modifier</button>';}
+    return '<div class="item"><div class="sev '+esc(r.severity||"moyenne")+'" title="Gravité '+esc(r.severity)+'"></div><div class="body"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="t1">'+esc(r.title)+'</span><span class="pill '+st[1]+'">'+st[0]+'</span>'+(late?'<span class="pill p-crit">Échéance dépassée</span>':'')+'</div>'+
+      '<div class="small muted">'+esc(r.company||"")+(l?' · '+esc(l.name):'')+(r.zone?' · '+esc(r.zone):'')+' · gravité '+esc(r.severity)+' · échéance <span class="num">'+fd(r.due)+'</span></div>'+
+      (r.desc?'<div class="small" style="margin-top:4px">'+esc(r.desc)+'</div>':'')+photosHtml(r.photos)+
+      (r.history&&r.history.length&&!isClient()?'<div class="hist">'+r.history.slice(-4).map(function(e){return fdt(e.at)+' · '+esc(e.action)+(e.comment?' — '+esc(e.comment):'')+' ('+esc(nameOf(e.by))+')';}).join("<br>")+'</div>':'')+
+      '</div><div class="acts">'+acts+'</div></div>';}).join("")+'</div>';
+  return h;
+}
+
+function tabJournal(p){
+  var logs=list("logs",function(g){return g.projectId===p.id;}).sort(function(a,b){return (b.date||"")<(a.date||"")?-1:1;});
+  var h='<div class="sechead"><h2>Journal de chantier</h2><div class="sp"></div>'+(isChattal()&&!readOnlyData?'<button class="btn pri sm" data-act="newlog" data-p="'+p.id+'">+ Visite du jour</button>':'')+'</div>';
+  if(!logs.length)return h+'<div class="empty"><b>Aucune visite enregistrée</b>Chaque visite note les effectifs par entreprise, les travaux constatés et les priorités. Le message WhatsApp du jour est généré automatiquement.</div>';
+  h+='<div class="stack">'+logs.map(function(g){var tot=(g.companies||[]).reduce(function(a,c){return a+(Number(c.headcount)||0);},0);
+    return '<div class="card"><div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><h3 style="font-size:17px">Visite du '+fd(g.date)+'</h3><span class="muted small">'+tot+' personnes sur site · '+esc(nameOf(g.by))+'</span><div style="flex:1"></div><button class="btn sm" data-act="wa" data-id="'+g.id+'">Message WhatsApp</button>'+(isChattal()&&!readOnlyData?'<button class="btn sm ghost" data-act="editlog" data-id="'+g.id+'">Modifier</button>':'')+'</div>'+
+      '<div class="tbl-wrap" style="margin-top:8px"><table class="t"><thead><tr><th>Entreprise</th><th class="r">Effectif</th><th>Travaux constatés</th></tr></thead><tbody>'+(g.companies||[]).filter(function(c){return (Number(c.headcount)||0)>0||c.work;}).map(function(c){return '<tr'+(isCo()&&c.name!==view.company?' style="opacity:.55"':'')+'><td><b>'+esc(c.name)+'</b></td><td class="r num">'+(Number(c.headcount)||0)+'</td><td style="white-space:pre-line">'+esc(c.work||"")+'</td></tr>';}).join("")+'</tbody></table></div>'+
+      (g.summary?'<p style="margin:10px 0 0;white-space:pre-line">'+esc(g.summary)+'</p>':'')+(g.priorities?'<div style="margin-top:8px"><span class="label">Priorités</span><div style="white-space:pre-line">'+esc(g.priorities)+'</div></div>':'')+photosHtml(g.photos)+'</div>';}).join("")+'</div>';
+  return h;
+}
+
+function tabRapport(p){
+  var s=projStats(p);
+  return '<div class="two"><div class="card"><h2 style="font-size:19px;margin-bottom:8px">État d\'avancement PDF</h2><p class="muted" style="margin-top:0">Rapport au format A4 paysage, à l\'en-tête CHATTAL : synthèse par lot, tableau des travaux par entreprise (Travaux, Pourcentage, Début, Fin, Remarques) trié par avancement, puis les réserves non levées. Seuls les pourcentages validés y figurent.</p>'+
+    '<div class="fld" style="max-width:260px"><label for="rdate">Date du rapport</label><input type="date" id="rdate" value="'+today()+'"></div>'+
+    '<button class="btn pri" data-act="pdf" data-p="'+p.id+'"'+(downloads?'':' disabled')+'>Télécharger le PDF</button>'+(downloads?'':'<p class="err">Le téléchargement n\'est pas disponible dans cette vue.</p>')+
+    '</div><div class="card"><span class="label">Aperçu des chiffres</span><table class="t" style="margin-top:8px"><tbody>'+projLots(p.id).map(function(l){var st=lotStats(l);return '<tr><td>'+esc(l.name)+'<div class="rem">'+esc(l.company)+'</div></td><td class="r num"><b>'+pct(st.v)+'</b></td></tr>';}).join("")+
+    '<tr><td><b>Global pondéré</b></td><td class="r num"><b>'+pct(s.v)+'</b></td></tr></tbody></table></div></div>';
+}
+
+function photosHtml(ids){if(!ids||!ids.length)return "";return '<div class="photos">'+ids.map(function(id){return '<img alt="Photo de chantier" loading="lazy" src="/_blob/'+esc(id)+'" data-act="zoom" data-src="/_blob/'+esc(id)+'" onerror="this.style.visibility=\'hidden\'">';}).join("")+'</div>';}
+
+// ---------- interactions ----------
+function bind(){
+  var rf=document.getElementById("rf");if(rf){rf.value=ui.resFilter;rf.onchange=function(){ui.resFilter=rf.value;render();};}
+  var rc=document.getElementById("rc");if(rc){rc.onchange=function(){ui.resCo=rc.value;render();};}
+  var fp=document.getElementById("fport");if(fp){fp.onchange=function(){ui.portfolio=fp.value;render();};}
+}
+document.addEventListener("click",function(e){var el=e.target.closest("[data-act]");if(!el)return;var a=el.getAttribute("data-act"),id=el.getAttribute("data-id");
+  if(a!=="togglelot"&&el.tagName!=="A")e.preventDefault();
+  if(a==="togglelot"){if(e.target.closest("button"))return;var lot=el.closest(".lot");var o=lot.classList.toggle("closed");ui.openLots[id]=!o;el.setAttribute("aria-expanded",String(!o));return;}
+  var H={newp:dlgProject,editp:function(){dlgProject(S.projects[id]);},newlot:function(){dlgLot(null,el.getAttribute("data-p"));},editlot:function(){dlgLot(S.lots[id]);},
+    newtask:function(){dlgTask(null,el.getAttribute("data-lot"));},edittask:function(){dlgTask(S.tasks[id]);},declare:function(){dlgDeclare(S.tasks[id]);},
+    approve:function(){decide(id,"validé");},adjust:function(){dlgDecide(id,"ajuster");},reject:function(){dlgDecide(id,"rejeté");},
+    newres:function(){dlgReserve(null,el.getAttribute("data-p"));},editres:function(){dlgReserve(S.reserves[id]);},rstep:function(){resStep(id,el.getAttribute("data-to"),"");},rdone:function(){dlgResDone(id);},rrefuse:function(){dlgResRefuse(id);},
+    newlog:function(){dlgLog(null,el.getAttribute("data-p"));},editlog:function(){dlgLog(S.logs[id]);},wa:function(){dlgWA(S.logs[id]);},
+    pdf:function(){makePdf(S.projects[el.getAttribute("data-p")],(document.getElementById("rdate")||{}).value||today(),el);},zoom:function(){openModal('<div class="dlg wide zoom"><img src="'+esc(el.getAttribute("data-src"))+'" alt="Photo"><div class="dacts"><button class="btn" data-close>Fermer</button></div></div>');}};
+  if(H[a])H[a]();});
+document.addEventListener("keydown",function(e){if(e.key==="Escape")closeModal();if((e.key==="Enter"||e.key===" ")&&e.target.matches(".lh[data-act]")){e.preventDefault();e.target.click();}});
+
+function openModal(html){var m=document.getElementById("modal");m.innerHTML='<div class="ov" role="dialog" aria-modal="true">'+html+'</div>';var ov=m.firstChild;ov.addEventListener("click",function(e){if(e.target===ov||e.target.closest("[data-close]"))closeModal();});var f=ov.querySelector("input,select,textarea");if(f)f.focus();return ov;}
+function closeModal(){document.getElementById("modal").innerHTML="";}
+function val(id){var e=document.getElementById(id);return e?e.value.trim():"";}
+function fld(id,label,input){return '<div class="fld"><label for="'+id+'">'+label+'</label>'+input+'</div>';}
+function inp(id,v,type,extra){return '<input id="'+id+'" type="'+(type||"text")+'" value="'+esc(v==null?"":v)+'"'+(extra||"")+'>';}
+function txt(id,v,ph){return '<textarea id="'+id+'"'+(ph?' placeholder="'+esc(ph)+'"':'')+'>'+esc(v||"")+'</textarea>';}
+function sel(id,opts,v){return '<select id="'+id+'">'+opts.map(function(o){var k=Array.isArray(o)?o[0]:o,l=Array.isArray(o)?o[1]:o;return '<option value="'+esc(k)+'"'+(String(k)===String(v)?" selected":"")+'>'+esc(l)+'</option>';}).join("")+'</select>';}
+function showErr(ov,msg){var e=ov.querySelector(".err");if(!e){e=document.createElement("div");e.className="err";ov.querySelector(".dacts").before(e);}e.textContent=msg;}
+function busy(ov,on){ov.querySelectorAll(".dacts button").forEach(function(b){b.disabled=on;});}
+function dbErr(e){if(!e)return "Erreur inconnue.";if(e.code==="invalid_argument")return "Enregistrement refusé : votre accès ne permet pas cette modification.";if(e.code==="quota_exceeded")return "Capacité de la base atteinte : supprimez d'anciens éléments.";if(e.code==="revoked")return "Accès retiré. Rechargez la page.";return "Enregistrement impossible pour le moment. Réessayez dans quelques secondes.";}
+async function put(col,id,data){await db.collection(col).doc(id).set(data);}
+async function upd(col,id,data){await db.collection(col).doc(id).update(data);}
+async function save(ov,fn,okMsg){busy(ov,true);try{await fn();closeModal();if(okMsg)toast(okMsg);}catch(err){console.error(err);busy(ov,false);showErr(ov,dbErr(err));}}
+async function inChunks(ops,n){for(var i=0;i<ops.length;i+=n){await Promise.all(ops.slice(i,i+n).map(function(f){return f();}));}}
+
+// Photos : compression JPEG côté navigateur avant envoi
+function photoField(){return assets?'<div class="fld"><label for="ph">Photos</label><input id="ph" type="file" accept="image/*" multiple><div class="small muted">Compressées automatiquement avant envoi.</div></div>':'';}
+async function compress(file){var url=URL.createObjectURL(file);try{var img=await new Promise(function(res,rej){var i=new Image();i.onload=function(){res(i);};i.onerror=rej;i.src=url;});
+  var m=1600,sc=Math.min(1,m/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement("canvas");c.width=Math.round(img.naturalWidth*sc);c.height=Math.round(img.naturalHeight*sc);c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+  return await new Promise(function(res){c.toBlob(function(b){res(b);},"image/jpeg",0.78);});}finally{URL.revokeObjectURL(url);}}
+async function uploadPhotos(ov){var f=ov.querySelector("#ph");if(!f||!f.files||!f.files.length||!assets)return [];var ids=[];
+  for(var i=0;i<f.files.length;i++){var blob=await compress(f.files[i]);if(!blob)continue;try{var r=await assets.upload(blob,{type:"image/jpeg"});ids.push(r.id);}catch(e){if(e&&e.code==="store_unavailable"){await new Promise(function(r){setTimeout(r,900);});var r2=await assets.upload(blob,{type:"image/jpeg"});ids.push(r2.id);}else throw {code:"photo",message:e&&e.message};}}
+  return ids;}
+
+// ---- Chantier
+function dlgProject(p){var isNew=!p;p=p||{name:"",code:"",client:"Label'Vie / Carrefour Market",portfolio:"Label'Vie",address:"",start:today(),delivery:addDays(today(),50),status:"Préparation"};
+  var h='<div class="dlg"><h3>'+(isNew?"Nouveau chantier":"Modifier le chantier")+'</h3>'+fld("pn","Nom du chantier",inp("pn",p.name,"text",' placeholder="CRFM Route de Safi"'))+
+  '<div class="frow">'+fld("pc","Code affaire",inp("pc",p.code))+fld("pp","Portefeuille",inp("pp",p.portfolio,"text",' list="portlist"')+'<datalist id="portlist"><option>Label\'Vie</option><option>Villas & résidences</option><option>Riads & hôtellerie</option><option>Études & expertises</option></datalist>')+'</div>'+
+  '<div class="frow">'+fld("pcl","Client",inp("pcl",p.client))+fld("pa","Adresse",inp("pa",p.address))+'</div>'+
+  '<div class="frow">'+fld("ps","Démarrage",inp("ps",p.start,"date"))+fld("pd","Livraison",inp("pd",p.delivery,"date"))+'</div>'+
+  fld("pst","Phase",sel("pst",["Préparation","Travaux","Pré-réception","Livré"],p.status||"Travaux"));
+  if(isNew)h+=fld("ptpl","Découpage",sel("ptpl",[["crfm","Carrefour Market standard — 12 lots, 32 tâches, dates calées sur la durée"],["vide","Chantier vide"]],"crfm"));
+  h+='<div class="dacts">'+(isNew?'':'<button class="btn bad" id="pdel">Supprimer</button><div class="sp"></div>')+'<button class="btn" data-close>Annuler</button><button class="btn pri" id="pok">'+(isNew?"Créer le chantier":"Enregistrer")+'</button></div></div>';
+  var ov=openModal(h);
+  ov.querySelector("#pok").onclick=function(){var d={name:val("pn"),code:val("pc"),portfolio:val("pp")||"Autres",client:val("pcl"),address:val("pa"),start:val("ps"),delivery:val("pd"),status:val("pst")};
+    if(!d.name)return showErr(ov,"Donnez un nom au chantier.");if(!d.start||!d.delivery||d.delivery<=d.start)return showErr(ov,"La livraison doit être postérieure au démarrage.");
+    if(list("projects",function(x){return x.code&&d.code&&x.code===d.code&&(!p.id||x.id!==p.id);}).length)return showErr(ov,"Ce code affaire existe déjà.");
+    save(ov,async function(){if(isNew){var id=rid("p");d.createdAt=new Date().toISOString();d.createdBy=me.id;await put("projects",id,d);
+      if(val("ptpl")==="crfm"){var b=buildFromTemplate(id,d.start,d.delivery);await inChunks(b.lots.map(function(x){return function(){return put("lots",x.id,x.data);};}).concat(b.tasks.map(function(x){return function(){return put("tasks",x.id,x.data);};})),8);}
+      location.hash="chantier-"+id;}else{var c=Object.assign({},S.projects[p.id]);delete c.id;Object.assign(c,d);await put("projects",p.id,c);}},isNew?"Chantier créé":"Chantier enregistré");};
+  var del=ov.querySelector("#pdel");if(del)del.onclick=function(){if(del.dataset.armed!=="1"){del.dataset.armed="1";del.textContent="Confirmer : tout supprimer";showErr(ov,"Le chantier, ses lots, tâches, déclarations, réserves et journal seront supprimés définitivement.");return;}
+    save(ov,async function(){var ops=[];["lots","tasks","updates","reserves","logs"].forEach(function(c){list(c,function(x){return x.projectId===p.id;}).forEach(function(x){ops.push(function(){return db.collection(c).doc(x.id).delete();});});});await inChunks(ops,8);await db.collection("projects").doc(p.id).delete();location.hash="tableau";},"Chantier supprimé");};
+}
+
+// ---- Lot
+function dlgLot(l,pid){var isNew=!l;l=l||{projectId:pid,code:"",name:"",company:"À attribuer",contact:"",weight:5,order:projLots(pid).length};
+  var cos=companies();
+  var ov=openModal('<div class="dlg"><h3>'+(isNew?"Nouveau lot":"Modifier le lot")+'</h3><div class="frow">'+fld("lc","Code",inp("lc",l.code))+fld("lw","Poids dans le chantier",inp("lw",l.weight,"number",' min="0.1" step="0.1"'))+'</div>'+fld("ln","Désignation",inp("ln",l.name))+
+    '<div class="frow">'+fld("lco","Entreprise",inp("lco",l.company,"text",' list="colist"')+'<datalist id="colist">'+cos.map(function(c){return '<option>'+esc(c)+'</option>';}).join("")+'</datalist>')+fld("lct","Contact (nom, téléphone)",inp("lct",l.contact))+'</div>'+
+    '<p class="small muted">Les poids sont normalisés automatiquement : leur total n\'a pas besoin de faire 100.</p><div class="dacts">'+(isNew?'':'<button class="btn bad" id="ldel">Supprimer</button><div class="sp"></div>')+'<button class="btn" data-close>Annuler</button><button class="btn pri" id="lok">Enregistrer</button></div></div>');
+  ov.querySelector("#lok").onclick=function(){var w=Number(val("lw"));if(!val("ln"))return showErr(ov,"Donnez une désignation au lot.");if(!(w>0))return showErr(ov,"Le poids doit être supérieur à 0.");
+    var d=Object.assign({},l);delete d.id;Object.assign(d,{code:val("lc").toUpperCase(),name:val("ln"),company:val("lco")||"À attribuer",contact:val("lct"),weight:w});save(ov,function(){return put("lots",l.id||rid("l"),d);},"Lot enregistré");};
+  var del=ov.querySelector("#ldel");if(del)del.onclick=function(){if(del.dataset.armed!=="1"){del.dataset.armed="1";del.textContent="Confirmer la suppression";showErr(ov,"Le lot et ses tâches seront supprimés.");return;}
+    save(ov,async function(){await inChunks(lotTasks(l.id).map(function(t){return function(){return db.collection("tasks").doc(t.id).delete();};}),8);await db.collection("lots").doc(l.id).delete();},"Lot supprimé");};
+}
+
+// ---- Tâche / constat CHATTAL
+function dlgTask(t,lotId){var isNew=!t;var lot=S.lots[t?t.lotId:lotId];var p=S.projects[lot.projectId];
+  t=t||{projectId:lot.projectId,lotId:lot.id,title:"",start:p.start||today(),end:p.delivery||today(),weight:1,verified:0,remarks:"",order:lotTasks(lot.id).length};
+  var ov=openModal('<div class="dlg"><h3>'+(isNew?"Nouvelle tâche":"Constat d'avancement")+'</h3><div class="small muted" style="margin:-8px 0 12px">'+esc(lot.name)+' · '+esc(lot.company)+'</div>'+fld("tt","Travaux",inp("tt",t.title))+
+    '<div class="frow">'+fld("ts","Début",inp("ts",t.start,"date"))+fld("te","Fin",inp("te",t.end,"date"))+'</div><div class="frow">'+fld("tv","Avancement constaté (%)",inp("tv",t.verified||0,"number",' min="0" max="100" step="5"'))+fld("tw","Poids dans le lot",inp("tw",t.weight,"number",' min="0.1" step="0.1"'))+'</div>'+
+    fld("tr","Remarques / travaux restants",txt("tr",t.remarks,"Repris dans la colonne Remarques du rapport"))+
+    '<div class="dacts">'+(isNew?'':'<button class="btn bad" id="tdel">Supprimer</button><div class="sp"></div>')+'<button class="btn" data-close>Annuler</button><button class="btn pri" id="tok">Enregistrer</button></div></div>');
+  ov.querySelector("#tok").onclick=function(){var d=Object.assign({},t);delete d.id;var v=clamp(val("tv")),w=Number(val("tw"));
+    if(!val("tt"))return showErr(ov,"Décrivez les travaux.");if(!val("ts")||!val("te")||val("te")<val("ts"))return showErr(ov,"La fin doit être postérieure ou égale au début.");if(!(w>0))return showErr(ov,"Le poids doit être supérieur à 0.");
+    var changed=!isNew&&v!==(t.verified||0);Object.assign(d,{title:val("tt"),start:val("ts"),end:val("te"),verified:v,weight:w,remarks:val("tr")});
+    save(ov,async function(){var id=t.id||rid("t");await put("tasks",id,d);
+      if(changed){var now=new Date().toISOString();await put("updates",rid("u"),{projectId:d.projectId,taskId:id,lotId:d.lotId,company:lot.company,pct:v,kept:v,note:"",photos:[],by:me.id,at:now,status:"validé",source:"constat",reviewedBy:me.id,reviewedAt:now,reviewNote:"Constat CHATTAL : "+(t.verified||0)+" % → "+v+" %"});
+        var pd=pendingFor(id);if(pd)await upd("updates",pd.id,{status:"rejeté",reviewedBy:me.id,reviewedAt:now,reviewNote:"Remplacée par un constat CHATTAL"});}},"Enregistré");};
+  var del=ov.querySelector("#tdel");if(del)del.onclick=function(){if(del.dataset.armed!=="1"){del.dataset.armed="1";del.textContent="Confirmer la suppression";return;}save(ov,function(){return db.collection("tasks").doc(t.id).delete();},"Tâche supprimée");};
+}
+
+// ---- Déclaration entreprise
+function dlgDeclare(t){var lot=S.lots[t.lotId],pd=pendingFor(t.id);
+  var ov=openModal('<div class="dlg"><h3>Déclarer l\'avancement</h3><div class="small muted" style="margin:-8px 0 12px">'+esc(t.title)+' · '+esc(lot.name)+'</div>'+
+    (pd?'<div class="notice">Une déclaration à '+pct(pd.pct)+' est déjà en attente. Une nouvelle déclaration la remplace.</div>':'')+
+    '<p style="margin-top:0">Validé par CHATTAL : <b class="num">'+pct(t.verified)+'</b></p>'+fld("dp","Avancement réalisé (%)",inp("dp",pd?pd.pct:(t.verified||0),"number",' min="0" max="100" step="5"'))+fld("dn","Commentaire",txt("dn","","Travaux réalisés, effectif, difficultés"))+photoField()+
+    '<div class="dacts"><button class="btn" data-close>Annuler</button><button class="btn pri" id="dok">Envoyer pour validation</button></div></div>');
+  ov.querySelector("#dok").onclick=function(){var v=clamp(val("dp"));
+    save(ov,async function(){var ph=await uploadPhotos(ov);var now=new Date().toISOString();
+      if(pd)await upd("updates",pd.id,{status:"rejeté",reviewNote:"Remplacée par une nouvelle déclaration",reviewedAt:now,reviewedBy:me.id});
+      await put("updates",rid("u"),{projectId:t.projectId,taskId:t.id,lotId:t.lotId,company:lot.company,pct:v,note:val("dn"),photos:ph,by:me.id,at:now,status:"soumis"});},"Déclaration envoyée à CHATTAL");};
+}
+async function decide(uid,status,kept,note){var u=S.updates[uid],t=S.tasks[u.taskId];var now=new Date().toISOString();
+  try{if(status==="validé"){var k=kept!=null?kept:u.pct;if(t)await upd("tasks",t.id,{verified:k});await upd("updates",uid,{status:"validé",kept:k,reviewedBy:me.id,reviewedAt:now,reviewNote:note||""});toast("Avancement validé");}
+  else{await upd("updates",uid,{status:"rejeté",reviewedBy:me.id,reviewedAt:now,reviewNote:note||""});toast("Déclaration refusée");}}catch(e){toast(dbErr(e));}}
+function dlgDecide(uid,mode){var u=S.updates[uid];var adj=mode==="ajuster";
+  var ov=openModal('<div class="dlg"><h3>'+(adj?"Ajuster et valider":"Refuser la déclaration")+'</h3>'+(adj?fld("ak","Avancement retenu (%)",inp("ak",u.pct,"number",' min="0" max="100" step="5"')):'')+fld("an",adj?"Motif de l'ajustement":"Motif du refus (visible par l'entreprise)",txt("an",""))+
+    '<div class="dacts"><button class="btn" data-close>Annuler</button><button class="btn '+(adj?"ok":"bad")+'" id="aok">'+(adj?"Valider":"Refuser")+'</button></div></div>');
+  ov.querySelector("#aok").onclick=function(){if(!adj&&!val("an"))return showErr(ov,"Indiquez le motif du refus.");closeModal();decide(uid,adj?"validé":"rejeté",adj?clamp(val("ak")):null,val("an"));};}
+
+// ---- Réserves
+function dlgReserve(r,pid){var isNew=!r;var p=S.projects[r?r.projectId:pid];var ls=projLots(p.id);
+  r=r||{projectId:p.id,lotId:ls[0]?ls[0].id:"",title:"",desc:"",zone:"",severity:"moyenne",due:addDays(today(),3),status:"ouverte",photos:[],history:[]};
+  var ov=openModal('<div class="dlg"><h3>'+(isNew?"Nouvelle réserve":"Modifier la réserve")+'</h3>'+fld("rt","Intitulé",inp("rt",r.title,"text",' placeholder="Joint de carrelage manquant devant caisse 3"'))+
+    fld("rl","Lot / entreprise",sel("rl",ls.map(function(l){return [l.id,l.name+" — "+l.company];}),r.lotId))+
+    '<div class="frow">'+fld("rz","Zone",inp("rz",r.zone,"text",' list="zl" placeholder="Surface de vente"')+'<datalist id="zl"><option>Surface de vente</option><option>Réserve</option><option>Chambres froides</option><option>Mezzanine</option><option>Sanitaires</option><option>Toiture</option><option>Extérieur</option></datalist>')+fld("rs","Gravité",sel("rs",[["majeure","Majeure"],["moyenne","Moyenne"],["mineure","Mineure"]],r.severity))+'</div>'+
+    fld("rd","Échéance de levée",inp("rd",r.due,"date"))+fld("rx","Description",txt("rx",r.desc))+photoField()+
+    '<div class="dacts">'+(isNew?'':'<button class="btn bad" id="rdel">Supprimer</button><div class="sp"></div>')+'<button class="btn" data-close>Annuler</button><button class="btn pri" id="rok">Enregistrer</button></div></div>');
+  ov.querySelector("#rok").onclick=function(){if(!val("rt"))return showErr(ov,"Donnez un intitulé à la réserve.");var lot=S.lots[val("rl")];if(!lot)return showErr(ov,"Choisissez le lot concerné.");
+    save(ov,async function(){var ph=await uploadPhotos(ov);var d=Object.assign({},r);delete d.id;var now=new Date().toISOString();
+      Object.assign(d,{title:val("rt"),lotId:lot.id,company:lot.company,zone:val("rz"),severity:val("rs"),due:val("rd"),desc:val("rx"),photos:(r.photos||[]).concat(ph)});
+      if(isNew){d.createdAt=now;d.createdBy=me.id;d.history=[{at:now,by:me.id,action:"Réserve émise et affectée à "+lot.company}];}
+      await put("reserves",r.id||rid("r"),d);},"Réserve enregistrée");};
+  var del=ov.querySelector("#rdel");if(del)del.onclick=function(){if(del.dataset.armed!=="1"){del.dataset.armed="1";del.textContent="Confirmer la suppression";return;}save(ov,function(){return db.collection("reserves").doc(r.id).delete();},"Réserve supprimée");};
+}
+var STEP_LABEL={en_cours:"Prise en charge par l'entreprise",a_verifier:"Correction déclarée terminée",levee:"Réserve levée",ouverte:"Correction refusée, réserve rouverte"};
+async function resStep(id,to,comment,photos){var r=S.reserves[id];var now=new Date().toISOString();
+  var h=(r.history||[]).concat([{at:now,by:me.id,action:STEP_LABEL[to]||to,comment:comment||""}]);
+  var d={status:to,history:h};if(photos&&photos.length)d.photos=(r.photos||[]).concat(photos);if(to==="levee"){d.closedAt=now;d.closedBy=me.id;}
+  await upd("reserves",id,d);toast(STEP_LABEL[to]||"Enregistré");}
+function dlgResDone(id){var ov=openModal('<div class="dlg"><h3>Correction terminée</h3>'+fld("cc","Commentaire",txt("cc","","Ce qui a été repris"))+photoField()+'<div class="dacts"><button class="btn" data-close>Annuler</button><button class="btn pri" id="cok">Demander la vérification</button></div></div>');
+  ov.querySelector("#cok").onclick=function(){save(ov,async function(){var ph=await uploadPhotos(ov);await resStep(id,"a_verifier",val("cc"),ph);});};}
+function dlgResRefuse(id){var ov=openModal('<div class="dlg"><h3>Refuser la correction</h3>'+fld("cc","Motif (visible par l\'entreprise)",txt("cc",""))+'<div class="dacts"><button class="btn" data-close>Annuler</button><button class="btn bad" id="cok">Rouvrir la réserve</button></div></div>');
+  ov.querySelector("#cok").onclick=function(){if(!val("cc"))return showErr(ov,"Indiquez le motif.");save(ov,function(){return resStep(id,"ouverte",val("cc"));});};}
+
+// ---- Journal
+function dlgLog(g,pid){var isNew=!g;var p=S.projects[g?g.projectId:pid];var cos=companies(p.id);
+  g=g||{projectId:p.id,date:today(),companies:[],summary:"",priorities:"",photos:[]};
+  var rows=cos.map(function(c){var ex=(g.companies||[]).filter(function(x){return x.name===c;})[0]||{};return {name:c,headcount:ex.headcount||0,work:ex.work||""};});
+  (g.companies||[]).forEach(function(x){if(cos.indexOf(x.name)<0)rows.push(x);});
+  var ov=openModal('<div class="dlg wide"><h3>'+(isNew?"Visite du jour":"Modifier la visite")+'</h3>'+fld("gd","Date",inp("gd",g.date,"date"))+
+    '<div class="tbl-wrap cotbl"><table class="t"><thead><tr><th>Entreprise</th><th class="r">Effectif</th><th>Travaux constatés</th></tr></thead><tbody>'+rows.map(function(c,i){return '<tr><td><b>'+esc(c.name)+'</b></td><td class="r"><input id="gh'+i+'" type="number" min="0" value="'+(Number(c.headcount)||0)+'" aria-label="Effectif '+esc(c.name)+'" style="background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px"></td><td><textarea id="gw'+i+'" rows="2" aria-label="Travaux '+esc(c.name)+'" style="width:100%;min-width:200px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px">'+esc(c.work)+'</textarea></td></tr>';}).join("")+'</tbody></table></div>'+
+    (rows.length?'':'<p class="muted">Attribuez des entreprises aux lots pour saisir les effectifs.</p>')+
+    '<div class="frow" style="margin-top:12px">'+fld("gs","Observations générales",txt("gs",g.summary))+fld("gp","Priorités pour la suite",txt("gp",g.priorities,"Une priorité par ligne"))+'</div>'+photoField()+
+    '<div class="dacts">'+(isNew?'':'<button class="btn bad" id="gdel">Supprimer</button><div class="sp"></div>')+'<button class="btn" data-close>Annuler</button><button class="btn pri" id="gok">Enregistrer</button></div></div>');
+  ov.querySelector("#gok").onclick=function(){save(ov,async function(){var ph=await uploadPhotos(ov);var d=Object.assign({},g);delete d.id;
+    Object.assign(d,{date:val("gd"),summary:val("gs"),priorities:val("gp"),companies:rows.map(function(c,i){return {name:c.name,headcount:Number(val("gh"+i))||0,work:val("gw"+i)};}),photos:(g.photos||[]).concat(ph)});
+    if(isNew){d.by=me.id;d.createdAt=new Date().toISOString();}await put("logs",g.id||rid("j"),d);},"Visite enregistrée");};
+  var del=ov.querySelector("#gdel");if(del)del.onclick=function(){if(del.dataset.armed!=="1"){del.dataset.armed="1";del.textContent="Confirmer la suppression";return;}save(ov,function(){return db.collection("logs").doc(g.id).delete();},"Visite supprimée");};
+}
+function waText(g){var p=S.projects[g.projectId];var out="Bonjour à tous,\nAvancement des travaux du "+fd(g.date)+" – "+p.name+" :\n";
+  (g.companies||[]).filter(function(c){return (Number(c.headcount)||0)>0||c.work;}).forEach(function(c){out+="\n"+c.name+" : "+(Number(c.headcount)||0)+" personnes\n";String(c.work||"").split(/\n+/).filter(Boolean).forEach(function(w){out+="- "+w.replace(/^[-•]\s*/,"")+"\n";});});
+  if(g.priorities){out+="\nPriorités :\n";g.priorities.split(/\n+/).filter(Boolean).forEach(function(w){out+="- "+w.replace(/^[-•]\s*/,"")+"\n";});}
+  return out.trim();}
+function dlgWA(g){var t=waText(g);var ov=openModal('<div class="dlg"><h3>Message WhatsApp</h3><div class="wa" id="watxt">'+esc(t)+'</div><div class="dacts"><button class="btn" data-close>Fermer</button><button class="btn pri" id="wcp">Copier</button></div></div>');
+  ov.querySelector("#wcp").onclick=function(){navigator.clipboard.writeText(t).then(function(){toast("Message copié");},function(){var r=document.createRange();r.selectNodeContents(ov.querySelector("#watxt"));var s=getSelection();s.removeAllRanges();s.addRange(r);toast("Sélectionnez puis copiez le texte");});};}
+
+// ---------- PDF ----------
+async function makePdf(p,date,btn){if(!window.jspdf){toast("Le générateur PDF n'a pas pu se charger.");return;}btn.disabled=true;
+  try{var J=new window.jspdf.jsPDF({orientation:"landscape",unit:"mm",format:"a4"});var W=297,RED=[155,38,53],GREY=[90,84,86];var s=projStats(p);
+    function header(){J.setFillColor(RED[0],RED[1],RED[2]);J.rect(0,0,W,4,"F");J.setFont("helvetica","bold");J.setFontSize(13);J.setTextColor(RED[0],RED[1],RED[2]);J.text("CHATTAL",14,14);
+      J.setFont("helvetica","normal");J.setFontSize(8.5);J.setTextColor(GREY[0],GREY[1],GREY[2]);J.text("Ingénierie & Coordination",14,18.5);
+      J.setFontSize(9);J.setTextColor(30,26,27);J.text("Affaire : "+p.name,W-14,11,{align:"right"});J.text("Objet : ÉTAT D'AVANCEMENT DES TRAVAUX",W-14,15.5,{align:"right"});J.text("Date : "+fd(date),W-14,20,{align:"right"});
+      J.setDrawColor(220,214,214);J.line(14,24,W-14,24);}
+    function band(t,sub){var y=J.lastAutoTable?J.lastAutoTable.finalY+8:30;if(y>170){J.addPage();header();y=30;}J.setFillColor(RED[0],RED[1],RED[2]);J.roundedRect(14,y,W-28,10,2,2,"F");J.setTextColor(255,255,255);J.setFont("helvetica","bold");J.setFontSize(11);J.text(t,18,y+6.6);if(sub){J.text(sub,W-18,y+6.6,{align:"right"});}return y+13;}
+    header();
+    J.setTextColor(30,26,27);J.setFont("helvetica","bold");J.setFontSize(20);J.text(p.name,14,36);J.setFont("helvetica","normal");J.setFontSize(10);J.setTextColor(GREY[0],GREY[1],GREY[2]);
+    J.text((p.client||"")+(p.address?" · "+p.address:"")+" · Démarrage "+fd(p.start)+" · Livraison "+fd(p.delivery),14,42);
+    J.setFontSize(26);J.setFont("helvetica","bold");J.setTextColor(RED[0],RED[1],RED[2]);J.text(Math.round(s.v)+" %",14,56);J.setFontSize(9.5);J.setFont("helvetica","normal");J.setTextColor(GREY[0],GREY[1],GREY[2]);
+    J.text("Avancement global pondéré, validé CHATTAL  ·  prévu à date : "+Math.round(s.pl)+" %  ·  "+s.res+" réserve(s) non levée(s)",48,55);
+    var ls=projLots(p.id);
+    J.autoTable({startY:62,head:[["Lot","Entreprise","Avancement","Prévu à date","Écart","Situation"]],body:ls.map(function(l){var st=lotStats(l),g=Math.round(st.v-st.pl);return [l.name,l.company,Math.round(st.v)+" %",Math.round(st.pl)+" %",(g>0?"+":"")+g+" pts",st.v>=100?"Terminé":st.v===0&&st.pl===0?"Non démarré":g<-10?"En retard":g<-5?"À surveiller":"Conforme"];}),
+      theme:"grid",styles:{font:"helvetica",fontSize:9,cellPadding:2.2,lineColor:[220,214,214],textColor:[30,26,27]},headStyles:{fillColor:[90,84,86],textColor:255,fontStyle:"bold"},columnStyles:{2:{halign:"right",fontStyle:"bold"},3:{halign:"right"},4:{halign:"right"}},margin:{left:14,right:14}});
+    ls.forEach(function(l){var st=lotStats(l),ts=lotTasks(l.id).slice().sort(function(a,b){return (b.verified||0)-(a.verified||0);});if(!ts.length)return;
+      var y=band("Travaux "+l.name+" : "+l.company,"État d'avancement : "+Math.round(st.v)+" %");
+      J.autoTable({startY:y,head:[["Travaux","Pourcentage","Début","Fin","Remarques"]],body:ts.map(function(t){return [t.title,(t.verified?Math.round(t.verified)+" %":"—"),fd(t.start),fd(t.end),t.remarks||""];}),theme:"grid",
+        styles:{font:"helvetica",fontSize:9,cellPadding:2,lineColor:[220,214,214],textColor:[30,26,27]},headStyles:{fillColor:[239,235,235],textColor:[30,26,27],fontStyle:"bold"},columnStyles:{0:{cellWidth:85},1:{halign:"center",cellWidth:26,fontStyle:"bold"},2:{halign:"center",cellWidth:24},3:{halign:"center",cellWidth:24}},margin:{left:14,right:14,top:30}});});
+    var rs=list("reserves",function(r){return r.projectId===p.id&&r.status!=="levee";});
+    if(rs.length){var y2=band("Réserves non levées",rs.length+" réserve(s)");J.autoTable({startY:y2,head:[["Réserve","Entreprise","Zone","Gravité","Échéance","Statut"]],body:rs.map(function(r){return [r.title+(r.desc?"\n"+r.desc:""),r.company||"",r.zone||"",r.severity,fd(r.due),(RS[r.status]||RS.ouverte)[0]];}),theme:"grid",
+      styles:{font:"helvetica",fontSize:9,cellPadding:2,lineColor:[220,214,214],textColor:[30,26,27]},headStyles:{fillColor:[239,235,235],textColor:[30,26,27],fontStyle:"bold"},columnStyles:{0:{cellWidth:100}},margin:{left:14,right:14,top:30}});}
+    var n=J.getNumberOfPages();for(var i=1;i<=n;i++){J.setPage(i);J.setFontSize(8);J.setTextColor(GREY[0],GREY[1],GREY[2]);J.text("CHATTAL Ingénierie & Coordination · Marrakech",14,203);J.text(i+" / "+n,W-14,203,{align:"right"});}
+    // en-tête des pages suivantes
+    for(var k=2;k<=n;k++){J.setPage(k);header();}
+    var blob=J.output("blob");var fn="Etat d'avancement - "+p.name.replace(/[\\/:*?"<>|]/g,"")+" - "+fd(date).replace(/\//g,"-")+".pdf";
+    await downloads.save({filename:fn,data:blob});toast("PDF prêt");
+  }catch(e){if(e&&e.code==="declined"){}else{console.error(e);toast("Le PDF n'a pas pu être généré.");}}finally{btn.disabled=false;}}
+
+// ---------- démarrage ----------
+async function resolveNames(){if(!user)return;var ids={};COLS.forEach(function(c){list(c).forEach(function(d){["by","reviewedBy","createdBy","closedBy"].forEach(function(k){if(d[k])ids[d[k]]=1;});(d.history||[]).forEach(function(h){if(h.by)ids[h.by]=1;});});});
+  var arr=Object.keys(ids).filter(function(i){return !names[i];});if(!arr.length)return;try{var ps=await user.profiles(arr);var ch=false;arr.forEach(function(i){var n=ps[i]&&ps[i].name;if(n){names[i]=n;ch=true;}});if(ch)render();}catch(e){}}
+var rq=null;function schedule(){if(rq)return;rq=requestAnimationFrame(function(){rq=null;render();resolveNames();});}
+
+(async function start(){
+  try{db=await claude.use("db");}catch(e){db=null;}
+  try{user=await claude.use("user");}catch(e){user=null;}
+  try{assets=await claude.use("assets");}catch(e){assets=null;}
+  try{downloads=await claude.use("downloads");}catch(e){downloads=null;}
+  if(user){var m=await user.me();me.id=m.id;me.admin=!!m.canEdit;me.write=await user.can("data.write");}else{me.admin=true;}
+  if(me.admin)view={kind:"chattal",company:""};else if(me.write===false){view={kind:"client",company:""};readOnlyData=true;}else view={kind:"entreprise",company:lsGet("cpc-co")||""};
+  if(!db){render();return;}
+  var timer=setTimeout(function(){render._timedOut=true;render();if(COLS.some(function(c){return !loaded[c];}))toast("Connexion lente : données peut-être incomplètes");},10000);
+  COLS.forEach(function(c){db.collection(c).onSnapshot(function(snap){var o={};snap.docs.forEach(function(d){var x=Object.assign({},d.data());x.id=d.id;o[d.id]=x;});S[c]=o;
+      if(!snap.metadata.fromCache)loaded[c]=true;if(COLS.every(function(k){return loaded[k];}))clearTimeout(timer);schedule();},
+    function(err){loaded[c]=true;console.error(c,err);toast(err&&err.code==="revoked"?"Accès retiré":"Une partie des données est indisponible");schedule();});});
+})();
+})();
+</script>
+
+</body></html>
