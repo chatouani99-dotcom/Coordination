@@ -1,4 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import PDFDocument from "pdfkit";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { runMigrations } from "@/db/migrate";
@@ -29,5 +32,26 @@ export async function GET(req: Request) {
       .where(and(eq(users.email, email), eq(organizations.type, "chattal"), eq(users.access, "manager"))).limit(1);
     if (admin && !admin.hasPassword) adminLink = await issueAuthToken(admin.id, "invite");
   }
-  return Response.json({ migrations, seeded: seed.created, sites: seed.sites, adminLink });
+  return Response.json({ migrations, seeded: seed.created, sites: seed.sites, adminLink, checks: await selfCheck() });
+}
+
+/** Vérifie ce qui dépend du serveur : écriture dans le dossier des fichiers, génération de PDF, configuration des e-mails. */
+async function selfCheck() {
+  const out = { uploads: false, pdf: false, mailConfigured: !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASSWORD) };
+  try {
+    const dir = path.resolve(process.env.UPLOAD_DIR ?? path.join(process.cwd(), ".uploads"));
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, ".essai"), "ok");
+    await rm(path.join(dir, ".essai"));
+    out.uploads = true;
+  } catch (e) { console.error("Dossier des fichiers inaccessible", e); }
+  try {
+    out.pdf = await new Promise<boolean>((resolve, reject) => {
+      const doc = new PDFDocument({ size: "A4" });
+      let n = 0;
+      doc.on("data", (c: Buffer) => { n += c.length; }).on("end", () => resolve(n > 500)).on("error", reject);
+      doc.font("Helvetica-Bold").text("Essai").end();
+    });
+  } catch (e) { console.error("Génération PDF impossible", e); }
+  return out;
 }
