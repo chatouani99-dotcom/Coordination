@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+/* Velours de Moscou: the rose and burgundy of the printed price list, on a quiet neutral so appointment colours stay readable. */
+@theme {
+  --color-bg: #f8f3f4;
+  --color-surface: #ffffff;
+  --color-sunk: #f1e8ea;
+  --color-ink: #2b1a21;
+  --color-muted: #7a6870;
+  --color-line: #e6d9dd;
+  --color-brand: #8e2c50;
+  --color-brand-dark: #6f1f3d;
+  --color-brand-soft: #f6e3e9;
+  --color-ok: #2e7a4d;
+  --color-ok-soft: #e5f2ea;
+  --color-warn: #a96a0e;
+  --color-warn-soft: #fbf0dc;
+  --color-crit: #b42318;
+  --color-crit-soft: #fbe7e5;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Didot", "Bodoni MT", "Playfair Display", Georgia, "Times New Roman", serif;
+}
+
+html { background: var(--color-bg); }
+body { color: var(--color-ink); font-family: var(--font-sans); font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
+.num { font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+button, a, select, input, label { touch-action: manipulation; }
+
+@layer components {
+  .card { @apply rounded-xl border border-line bg-surface; }
+  .btn { @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-4 py-2 text-sm font-semibold whitespace-nowrap transition hover:border-muted disabled:cursor-default disabled:opacity-50; }
+  .btn-primary { @apply border-brand bg-brand text-white hover:border-brand-dark hover:bg-brand-dark; }
+  .btn-sm { @apply min-h-9 px-3 py-1 text-[13px]; }
+  .btn-danger { @apply border-crit-soft text-crit hover:border-crit; }
+  .field { @apply min-h-11 w-full rounded-lg border border-line bg-surface px-3 py-2 text-[15px]; }
+  .label { @apply mb-1 block text-[13px] font-semibold text-muted; }
+  .eyebrow { @apply text-[11.5px] font-bold tracking-wider text-muted uppercase; }
+  .pill { @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold whitespace-nowrap; }
+  .h1 { @apply text-xl font-bold; }
+  .tbl { @apply w-full text-sm; }
+  .tbl th { @apply px-3 py-2 text-left text-[11.5px] font-bold tracking-wider text-muted uppercase; }
+  .tbl td { @apply border-t border-line px-3 py-2 align-middle; }
+}
+
+/* Receipt: 80 mm roll, 72 mm printable. Only the receipt prints. */
+@media print {
+  @page { size: 80mm auto; margin: 0; }
+  html, body { background: #fff !important; }
+  .no-print { display: none !important; }
+  .receipt { width: 72mm !important; margin: 0 4mm !important; box-shadow: none !important; border: 0 !important; }
+}

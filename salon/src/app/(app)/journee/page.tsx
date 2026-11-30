@@ -1,0 +1,165 @@
+import Link from "next/link";
+import { asc, desc, eq, inArray } from "drizzle-orm";
+import { db } from "@/db";
+import { cashMovements, cashSessions, payments, staff, ticketLines, tickets } from "@/db/schema";
+import { requireStaff } from "@/lib/auth";
+import { expectedCash, openSession } from "@/lib/cash";
+import { addDays, dayLabel, isDay, mad, salonDay, timeLabel } from "@/lib/format";
+import { INTL, tr } from "@/lib/i18n";
+import { isAdmin, isDesk } from "@/lib/policy";
+import { ActionForm } from "@/components/form";
+import { addCashMovement, closeCash, openCash } from "../../actions";
+
+export default async function Journee({ searchParams }: { searchParams: Promise<{ d?: string }> }) {
+  const me = await requireStaff();
+  const t = tr(me.locale);
+  const today = salonDay();
+  const q = (await searchParams).d;
+  const day = isDay(q) ? q : today;
+  const desk = isDesk(me.role), admin = isAdmin(me.role);
+
+  const team = await db.select({ id: staff.id, name: staff.name, role: staff.role, color: staff.color, commissionPct: staff.commissionPct }).from(staff);
+  const name = (id: string | null) => team.find((s) => s.id === id)?.name ?? "";
+  const dayTickets = await db.select().from(tickets).where(eq(tickets.day, day)).orderBy(desc(tickets.id));
+  const paid = dayTickets.filter((x) => x.status === "paid");
+  const ids = paid.map((x) => x.id);
+  const lines = ids.length ? await db.select().from(ticketLines).where(inArray(ticketLines.ticketId, ids)) : [];
+  const pays = ids.length ? await db.select().from(payments).where(inArray(payments.ticketId, ids)) : [];
+
+  // A ticket discount is shared between its lines in proportion, so each master's figure is what was really paid for her work.
+  const net = (l: (typeof lines)[number]) => { const tk = paid.find((x) => x.id === l.ticketId)!; return tk.subtotalCents ? Math.round((l.qty * l.unitCents * tk.totalCents) / tk.subtotalCents) : 0; };
+  const perMaster = team.filter((s) => s.role === "master").map((m) => {
+    const mine = lines.filter((l) => l.masterId === m.id);
+    const revenue = mine.reduce((n, l) => n + net(l), 0);
+    return { ...m, count: mine.reduce((n, l) => n + l.qty, 0), revenue, commission: Math.round((revenue * m.commissionPct) / 100), lines: mine };
+  });
+  const nav = (
+    <div className="mb-4 flex flex-wrap items-center gap-2">
+      <h1 className="h1 mr-auto capitalize">{dayLabel(day, INTL[me.locale])}</h1>
+      <Link href={`/journee?d=${addDays(day, -1)}`} className="btn btn-sm" aria-label={t("Previous day")}>←</Link>
+      <Link href="/journee" className={`btn btn-sm ${day === today ? "btn-primary" : ""}`}>{t("Today")}</Link>
+      {day < today && <Link href={`/journee?d=${addDays(day, 1)}`} className="btn btn-sm" aria-label={t("Next day")}>→</Link>}
+    </div>
+  );
+
+  if (!desk) {
+    const mine = perMaster.find((m) => m.id === me.id);
+    return (
+      <>
+        {nav}
+        <div className="grid grid-cols-2 gap-3 sm:max-w-md">
+          <Tile label={t("My services")} value={String(mine?.count ?? 0)} />
+          <Tile label={t("My revenue")} value={`${mad(mine?.revenue ?? 0)} MAD`} />
+          {!!mine?.commissionPct && <Tile label={`${t("My commission")} (${mine.commissionPct}%)`} value={`${mad(mine.commission)} MAD`} />}
+        </div>
+        <ul className="card mt-4 divide-y divide-line sm:max-w-md">
+          {(mine?.lines ?? []).map((l) => <li key={l.id} className="flex justify-between gap-3 px-3 py-2 text-sm"><span>{l.qty > 1 ? `${l.qty} × ` : ""}{l.name}</span><span className="num">{mad(net(l))}</span></li>)}
+          {!mine?.lines.length && <li className="px-3 py-4 text-sm text-muted">{t("No paid service yet today.")}</li>}
+        </ul>
+      </>
+    );
+  }
+
+  const revenue = paid.reduce((n, x) => n + x.totalCents, 0);
+  const by = (m: string) => pays.filter((p) => p.method === m).reduce((n, p) => n + p.amountCents, 0);
+  const productSales = lines.filter((l) => l.kind === "product").reduce((n, l) => n + net(l), 0);
+  const sessions = await db.select().from(cashSessions).where(eq(cashSessions.day, day)).orderBy(asc(cashSessions.openedAt));
+  // One drawer at a time. A drawer left open overnight shows up today so it can be counted and closed.
+  const anyOpen = await openSession();
+  const current = anyOpen && (day === today || anyOpen.day === day) ? anyOpen : null;
+  const live = current ? await expectedCash(current) : null;
+  const moves = current ? await db.select().from(cashMovements).where(eq(cashMovements.sessionId, current.id)).orderBy(asc(cashMovements.createdAt)) : [];
+
+  return (
+    <>
+      {nav}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Tile label={t("Revenue")} value={`${mad(revenue)} MAD`} strong />
+        <Tile label={t("Tickets")} value={String(paid.length)} />
+        <Tile label={t("Cash")} value={mad(by("cash"))} />
+        <Tile label={t("Card")} value={mad(by("card"))} />
+        <Tile label={t("Transfer")} value={mad(by("transfer"))} />
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <section className="card overflow-x-auto">
+          <h2 className="eyebrow px-3 pt-3">{t("By master")}</h2>
+          <table className="tbl mt-1">
+            <thead><tr><th>{t("Master")}</th><th className="!text-right">{t("Services")}</th><th className="!text-right">{t("Revenue")}</th>{admin && <th className="!text-right">{t("Commission")}</th>}</tr></thead>
+            <tbody>
+              {perMaster.map((m) => (
+                <tr key={m.id}><td><span className="mr-2 inline-block h-2.5 w-2.5 rounded-full" style={{ background: m.color }} />{m.name}</td>
+                  <td className="num text-right">{m.count}</td><td className="num text-right font-semibold">{mad(m.revenue)}</td>
+                  {admin && <td className="num text-right">{m.commissionPct ? `${mad(m.commission)} (${m.commissionPct}%)` : "—"}</td>}</tr>
+              ))}
+              <tr><td>{t("Products")}</td><td /><td className="num text-right font-semibold">{mad(productSales)}</td>{admin && <td />}</tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section className="card p-4">
+          <h2 className="eyebrow mb-2">{t("Cash drawer")}</h2>
+          {current && live ? (
+            <>
+              <dl className="num grid grid-cols-2 gap-y-1 text-sm">
+                <dt className="text-muted">{t("Opened by")}</dt><dd className="text-right">{name(current.openedBy)} · {current.day !== day ? `${current.day} ` : ""}{timeLabel(current.openedAt)}</dd>
+                <dt className="text-muted">{t("Starting float")}</dt><dd className="text-right">{mad(current.floatCents)}</dd>
+                <dt className="text-muted">{t("Cash sales")}</dt><dd className="text-right">{mad(live.cashSales)}</dd>
+                <dt className="text-muted">{t("Money in / out")}</dt><dd className="text-right">{mad(live.movements)}</dd>
+                <dt className="font-bold">{t("Should be in the drawer")}</dt><dd className="text-right text-base font-bold">{mad(live.expected)} MAD</dd>
+              </dl>
+              {moves.length > 0 && <ul className="mt-2 divide-y divide-line border-t border-line text-[13px]">{moves.map((m) => <li key={m.id} className="flex justify-between gap-2 py-1"><span>{m.reason} · {name(m.staffId)}</span><span className="num">{mad(m.amountCents)}</span></li>)}</ul>}
+              <ActionForm action={addCashMovement} resetOnOk className="mt-3 flex flex-wrap gap-2 border-t border-line pt-3">
+                <select name="direction" aria-label={t("Direction")} className="field !w-auto"><option value="out">{t("Taken out")}</option><option value="in">{t("Added")}</option></select>
+                <input name="amount" required inputMode="decimal" aria-label={t("Amount")} placeholder={t("Amount")} className="field num !w-24" />
+                <input name="reason" required minLength={2} aria-label={t("Reason")} placeholder={t("Reason")} className="field min-w-32 flex-1" />
+                <button className="btn">{t("Record")}</button>
+              </ActionForm>
+              <ActionForm action={closeCash} className="mt-3 flex flex-wrap gap-2 border-t border-line pt-3">
+                <input name="counted" required inputMode="decimal" aria-label={t("Cash counted")} placeholder={t("Cash counted")} className="field num !w-36" />
+                <input name="note" aria-label={t("Note")} placeholder={t("Note")} className="field min-w-32 flex-1" />
+                <button className="btn btn-primary">{t("Close the drawer")}</button>
+              </ActionForm>
+            </>
+          ) : day === today ? (
+            <ActionForm action={openCash} className="flex flex-wrap items-end gap-2">
+              <div><label className="label" htmlFor="float">{t("Starting float")} (MAD)</label><input id="float" name="float" required inputMode="decimal" className="field num !w-36" defaultValue="0" /></div>
+              <button className="btn btn-primary">{t("Open the drawer")}</button>
+            </ActionForm>
+          ) : <p className="text-sm text-muted">{t("The drawer was not opened that day.")}</p>}
+          {sessions.filter((s) => s.closedAt).map((s) => {
+            const diff = (s.countedCents ?? 0) - (s.expectedCents ?? 0);
+            return (
+              <div key={s.id} className="num mt-3 rounded-lg bg-sunk px-3 py-2 text-sm">
+                {t("Closed by")} {name(s.closedBy)} · {timeLabel(s.closedAt!)} — {t("expected")} {mad(s.expectedCents ?? 0)}, {t("counted")} {mad(s.countedCents ?? 0)}{" "}
+                <span className={`pill ${diff === 0 ? "bg-ok-soft text-ok" : "bg-crit-soft text-crit"}`}>{diff === 0 ? "✓" : `${diff > 0 ? "+" : ""}${mad(diff)}`}</span>
+                {s.note && <div className="text-muted">{s.note}</div>}
+              </div>
+            );
+          })}
+        </section>
+      </div>
+
+      <section className="card mt-4 overflow-x-auto">
+        <h2 className="eyebrow px-3 pt-3">{t("Tickets")}</h2>
+        <table className="tbl mt-1">
+          <thead><tr><th>#</th><th>{t("Time")}</th><th>{t("Client")}</th><th>{t("Caisse")}</th><th className="!text-right">{t("Discount")}</th><th className="!text-right">{t("Total")}</th><th /></tr></thead>
+          <tbody>
+            {dayTickets.map((x) => (
+              <tr key={x.id} className={x.status === "void" ? "text-muted line-through" : ""}>
+                <td className="num">{x.id}</td><td className="num">{timeLabel(x.createdAt)}</td><td>{x.clientName ?? "—"}</td><td>{name(x.cashierId)}</td>
+                <td className="num text-right">{x.discountCents ? mad(x.discountCents) : ""}</td><td className="num text-right font-semibold">{mad(x.totalCents)}</td>
+                <td className="text-right no-underline"><Link href={`/recu/${x.id}`} className="btn btn-sm">{t("Receipt")}</Link></td>
+              </tr>
+            ))}
+            {!dayTickets.length && <tr><td colSpan={7} className="!py-5 text-muted">{t("No ticket yet.")}</td></tr>}
+          </tbody>
+        </table>
+      </section>
+    </>
+  );
+}
+
+function Tile({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return <div className={`card p-3 ${strong ? "col-span-2 border-brand bg-brand-soft lg:col-span-1" : ""}`}><div className="eyebrow">{label}</div><div className="num mt-1 text-xl font-bold">{value}</div></div>;
+}

@@ -1,0 +1,83 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { asc, eq } from "drizzle-orm";
+import { db } from "@/db";
+import { payments, staff, ticketLines, tickets } from "@/db/schema";
+import { requireDesk } from "@/lib/auth";
+import { mad, timeLabel } from "@/lib/format";
+import { tr } from "@/lib/i18n";
+import { isAdmin } from "@/lib/policy";
+import { ActionForm } from "@/components/form";
+import { voidTicket } from "../../../actions";
+import { PrintButton } from "./print";
+
+const SALON = { name: "VELOURS DE MOSCOU", tagline: "Nails & Lashes", address: process.env.SALON_ADDRESS ?? "", phone: process.env.SALON_PHONE ?? "" };
+const METHOD: Record<string, string> = { cash: "Espèces", card: "Carte", transfer: "Virement" };
+
+export default async function Receipt({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ print?: string }> }) {
+  const me = await requireDesk();
+  const t = tr(me.locale);
+  const id = Number((await params).id);
+  if (!Number.isInteger(id)) notFound();
+  const [tk] = await db.select().from(tickets).where(eq(tickets.id, id));
+  if (!tk) notFound();
+  const lines = await db.select().from(ticketLines).where(eq(ticketLines.ticketId, id)).orderBy(asc(ticketLines.kind));
+  const pays = await db.select().from(payments).where(eq(payments.ticketId, id));
+  const names = new Map((await db.select({ id: staff.id, name: staff.name }).from(staff)).map((s) => [s.id, s.name]));
+  const masters = [...new Set(lines.map((l) => l.masterId).filter(Boolean))].map((m) => names.get(m!)).join(", ");
+  const [y, m, d] = tk.day.split("-");
+
+  return (
+    <div className="mx-auto flex max-w-md flex-col items-center gap-4">
+      <div className="no-print flex w-full flex-wrap gap-2">
+        <PrintButton label={t("Print")} auto={(await searchParams).print === "1" && tk.status === "paid"} />
+        <Link href="/caisse" className="btn btn-primary flex-1">{t("New ticket")}</Link>
+        <Link href="/journee" className="btn">{t("Day report")}</Link>
+      </div>
+      {tk.status === "void" && <p className="no-print w-full rounded-lg bg-crit-soft px-3 py-2 text-sm font-semibold text-crit">{t("Cancelled ticket")} — {tk.voidReason} ({names.get(tk.voidedBy ?? "")})</p>}
+
+      {/* The receipt is always in French: it is the client's document, whatever the language of the person at the desk. */}
+      <div className="receipt num w-[72mm] border border-line bg-white p-3 font-mono text-[12px] leading-snug text-black shadow-sm">
+        <div className="text-center">
+          <div className="text-[15px] font-bold tracking-wide">{SALON.name}</div>
+          <div>{SALON.tagline}</div>
+          {SALON.address && <div>{SALON.address}</div>}
+          {SALON.phone && <div>{SALON.phone}</div>}
+        </div>
+        <Rule />
+        <Row l={`Ticket #${String(tk.id).padStart(6, "0")}`} r={`${d}/${m}/${y} ${timeLabel(tk.createdAt)}`} />
+        <div>Caisse : {names.get(tk.cashierId)}</div>
+        {masters && <div>Prestataire : {masters}</div>}
+        {tk.clientName && <div>Cliente : {tk.clientName}</div>}
+        <Rule />
+        {lines.map((l) => (
+          <div key={l.id}>
+            <Row l={l.name} r={mad(l.qty * l.unitCents)} />
+            {l.qty > 1 && <div className="pl-3">{l.qty} x {mad(l.unitCents)}</div>}
+          </div>
+        ))}
+        <Rule />
+        {tk.discountCents > 0 && <><Row l="Sous-total" r={mad(tk.subtotalCents)} /><Row l="Remise" r={`-${mad(tk.discountCents)}`} /></>}
+        <div className="flex justify-between text-[15px] font-bold"><span>TOTAL MAD</span><span>{mad(tk.totalCents)}</span></div>
+        {pays.map((p) => <Row key={p.id} l={METHOD[p.method]} r={mad(p.amountCents)} />)}
+        {tk.status === "void" && <div className="mt-1 text-center font-bold">*** ANNULÉ ***</div>}
+        <Rule />
+        <div className="text-center">Merci de votre visite<br />Спасибо · شكرا</div>
+      </div>
+
+      {isAdmin(me.role) && tk.status === "paid" && (
+        <details className="no-print w-full">
+          <summary className="cursor-pointer text-sm font-semibold text-crit">{t("Cancel this ticket")}</summary>
+          <ActionForm action={voidTicket} className="mt-2 flex flex-wrap gap-2">
+            <input type="hidden" name="id" value={tk.id} />
+            <input name="reason" required minLength={3} aria-label={t("Reason")} placeholder={t("Reason")} className="field flex-1" />
+            <button className="btn btn-danger">{t("Cancel this ticket")}</button>
+          </ActionForm>
+          <p className="mt-1 text-[13px] text-muted">{t("The sale is removed from the day's total and the products go back into stock. The ticket stays in the history.")}</p>
+        </details>
+      )}
+    </div>
+  );
+}
+const Rule = () => <div className="my-1.5 border-t border-dashed border-black" />;
+const Row = ({ l, r }: { l: string; r: string }) => <div className="flex justify-between gap-2"><span>{l}</span><span className="shrink-0">{r}</span></div>;
