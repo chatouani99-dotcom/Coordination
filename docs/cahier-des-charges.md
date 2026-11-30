@@ -1,6 +1,6 @@
-# CHATTAL Project Control — cahier des charges (v0.1, à corriger)
+# CHATTAL Project Control — cahier des charges (v0.2)
 
-Rédigé à partir des réponses de Yahia du 30/11/2026. Les points marqués **[À confirmer]** sont des hypothèses.
+Rédigé à partir des réponses de Yahia du 30/11/2026.
 
 ## 1. Contexte
 
@@ -12,13 +12,15 @@ L'outil suit chaque site de A à Z et remplace le suivi dispersé entre WhatsApp
 
 | Profil | Personnes | Voit | Peut modifier |
 |---|---|---|---|
-| CHATTAL (administrateur) | Yahia, Mohammed Debbagh | Tout, tous les sites | Tout |
-| CHATTAL (suivi de site) **[À confirmer]** | Personnes présentes sur les autres sites | Les sites qui leur sont attribués | Avancement, réserves, journal, photos |
-| Label'Vie — chefs de projet | Mustafa Msbahi, Fatimezzahra Farah | Tout, sur les sites Label'Vie | Avancement **[À confirmer]**, commentaires |
-| Label'Vie — autorisations | Said | Dossier d'autorisation de ses sites | Étapes et pièces du dossier d'autorisation **[À confirmer]** |
-| Architecte | selon le site | Plans, planning, réunions, réserves, dossier d'autorisation | Étapes et pièces du dossier d'autorisation, dépôt de plans |
-| BET (électricité, froid, fluides, structure) | selon le site | Plans, planning, avancement, réunions, réserves de sa discipline | PV de visite, réserves de sa discipline |
-| Entreprise | selon le lot | Ses lots, ses réserves, réunions, rapports d'avancement, plans ; le dossier SRM qui la concerne | Déclaration d'avancement (facultative), réponse aux réserves |
+| CHATTAL — manager | Yahia, Mohammed Debbagh | Tout, tous les sites | Tout |
+| CHATTAL — suivi de site | Personnes présentes sur les autres sites | Les sites qui leur sont attribués | Tout sur ces sites |
+| Label'Vie — chefs de projet (manager) | Mustafa Msbahi, Fatimezzahra Farah | Tout, sur les sites Label'Vie | Tout sur ces sites (tâches, réunions, réserves, dossiers…) |
+| Label'Vie — autorisations | Said | Documents du site, dossier d'autorisation | Étapes et pièces du dossier d'autorisation |
+| Architecte | selon le site | Documents du site, dossier d'autorisation | Étapes et pièces du dossier d'autorisation, dépôt de plans |
+| BET (électricité, froid, fluides, structure) | selon le site | Avancement et documents du site | PV de visite, réserves de sa discipline |
+| Entreprise | selon le lot | Avancement de tous les lots, rapports, PV, comptes rendus, plans, réserves, réunions ; le dossier SRM qui la concerne | Déclaration d'avancement sur ses lots (facultative), réponse à ses réserves |
+
+Tout membre CHATTAL et les chefs de projet Label'Vie créent les sociétés et les comptes utilisateurs. En pratique, ce sont eux qui mettent à jour les étapes des dossiers.
 
 Règles :
 - L'accès se donne site par site. Appartenir à une société ne donne accès à aucun site par défaut.
@@ -35,7 +37,7 @@ Règles :
 6. **Après ouverture** — levée des réserves, DOE, réception définitive, compte prorata
 7. **Clôturé**
 
-Un an après la clôture, le site passe en **archive** : il n'apparaît plus que sous forme de fiche résumée (nom, ville, dates, entreprises, chiffres clés). **[À confirmer]** : les documents sont conservés mais masqués, pas supprimés.
+Un an après la clôture, le site passe en **archive** : il est rangé à part sous forme de fiche résumée, mais tout son historique et ses documents restent consultables. Les fichiers lourds sont compressés.
 
 ## 4. Modules
 
@@ -66,7 +68,7 @@ Un dossier est une liste d'étapes ordonnées. Pour chaque étape : état (à fa
 1. Demande de branchement ou d'augmentation de puissance
 2. Demande d'étude / devis SRM
 3. Devis reçu
-4. Contrat d'abonnement **[position à confirmer]**
+4. Contrat d'abonnement (position variable selon les cas : l'ordre des étapes se modifie par site)
 5. Paiement du devis
 6. Travaux SRM
 7. Pose du compteur
@@ -100,7 +102,7 @@ Les plans ont des **indices** (A, B, C…) : la dernière version est mise en av
 - Compte rendu rédigé dans l'outil : présents / absents, points par lot, actions avec responsable et échéance, PDF envoyé aux participants. Les actions non soldées reviennent à la réunion suivante.
 
 ### 4.7 Rapports
-Rapport d'avancement (environ 3 par semaine) : photos + avancement par lot + tâches terminées / en cours, en PDF à l'en-tête CHATTAL, envoyé par e-mail et partageable sur WhatsApp.
+Rapport d'avancement (environ 3 par semaine), toujours en français : un PDF de photos et un PDF d'avancement par lot (tâches terminées / en cours) à l'en-tête CHATTAL, plus une version texte prête à coller dans WhatsApp.
 
 ### 4.8 Alertes par e-mail
 Rappels de réunion ; nouvel indice de plan ; réserve créée ou en retard (à l'entreprise) ; étape de dossier dont l'échéance est dépassée (à CHATTAL) ; résumé hebdomadaire par site pour Label'Vie.
@@ -132,4 +134,11 @@ Les sites ouverts sont créés en phase « Après ouverture » (réserves, DOE, 
 **V2** : approvisionnements et livraisons d'équipements, situations de travaux et compte prorata, suivi du DOE pièce par pièce, synchronisation directe Google Agenda / Outlook, envoi WhatsApp automatique.
 
 ## 8. Technique
-Application web Next.js, base PostgreSQL et stockage de fichiers Supabase (sauvegardes automatiques, accès contrôlés en base), e-mails transactionnels depuis une adresse du domaine CHATTAL.
+Tout est hébergé sur le compte Hostinger de CHATTAL (offre Business), sans abonnement supplémentaire :
+- application web Next.js (Node.js 22) sur un sous-domaine de `chattal-ingenierie.com` ;
+- base de données MySQL ;
+- fichiers stockés sur le disque de l'hébergement, hors du dossier public, servis uniquement après contrôle des droits ;
+- e-mails envoyés depuis une boîte du domaine ; rappels de réunion déclenchés par une tâche planifiée.
+
+Les règles d'accès sont regroupées dans un seul module (`app/src/lib/policy.ts`) couvert par des tests automatiques.
+Connexion par e-mail et mot de passe ; les comptes sont créés par invitation (lien à usage unique).

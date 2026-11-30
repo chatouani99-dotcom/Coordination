@@ -8,7 +8,9 @@ lots, tâches avec validation de l'avancement, réserves, journal de chantier, r
 | Chemin | Rôle |
 |---|---|
 | `pilot/chattal-project-control.html` | Application pilote (artifact claude.ai, une seule page). Sert de référence fonctionnelle et visuelle. Elle dépend du runtime claude.ai (`window.claude` : base partagée, assets, téléchargements) : elle ne tourne pas telle quelle hors de claude.ai. |
-| `supabase/migrations/0001_chattal_project_control.sql` | Schéma de production v1 (PostgreSQL 15+ / Supabase) : tables, RLS par organisation et par chantier, machine d'états des réserves, audit, avancement calculé. |
+| `app/` | **Application de production** (Next.js + MySQL), hébergée sur Hostinger. |
+| `docs/cahier-des-charges.md` | Cahier des charges : intervenants, droits, cycle de vie d'un site, modules. |
+| `supabase/migrations/0001_chattal_project_control.sql` | Premier schéma (PostgreSQL / Supabase), conservé comme référence. Remplacé par `app/src/db/schema.ts` depuis le choix d'un hébergement 100 % Hostinger. |
 
 ## Ce que fait le pilote
 
@@ -28,3 +30,23 @@ Limite du pilote : l'isolation entre entreprises et la vue client ne tiennent qu
 - L'appartenance à une organisation ne donne jamais accès à tous ses chantiers : tout passe par `project_members`.
 - Avancement lot / chantier calculé (moyenne pondérée), jamais saisi.
 - Stockage en UTC, affichage `Africa/Casablanca`.
+
+## Développement
+
+```sh
+cd app
+npm install
+cp .env.example .env.local        # renseigner DATABASE_URL
+npx drizzle-kit migrate            # crée les tables
+SEED_ADMIN_EMAIL=vous@exemple.com npx tsx scripts/seed.ts   # sociétés, compte admin, les sept sites
+npm run dev
+npm test                           # règles d'accès et calculs d'avancement
+```
+
+Les textes de l'interface (français, anglais, arabe) sont dans `app/scripts/messages.mjs` ; `node scripts/messages.mjs` régénère `app/messages/*.json`.
+
+## État d'avancement
+
+Fait : connexion et invitations, tableau de bord, fiche site (vue d'ensemble, travaux avec constat, dossiers par étapes, intervenants), annuaire des sociétés et utilisateurs, trois langues.
+
+À faire : réserves, documents avec indices, réunions et rappels par e-mail, journal de visite, rapports PDF, déclarations des entreprises, mise en ligne.

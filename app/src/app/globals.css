@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+/* Charte CHATTAL : rouge de marque, surfaces neutres chaudes, chiffres tabulaires. */
+@theme {
+  --color-bg: #f5f3f3;
+  --color-surface: #ffffff;
+  --color-sunk: #efebeb;
+  --color-ink: #1d1a1b;
+  --color-muted: #6c6567;
+  --color-line: #e2dcdc;
+  --color-brand: #9b2635;
+  --color-brand-dark: #7d1d2a;
+  --color-brand-soft: #f6e7e9;
+  --color-ok: #2e7a4d;
+  --color-ok-soft: #e5f2ea;
+  --color-warn: #a96a0e;
+  --color-warn-soft: #fbf0dc;
+  --color-crit: #b42318;
+  --color-crit-soft: #fbe7e5;
+  --color-info: #2f5f8f;
+  --color-info-soft: #e6eef7;
+  --font-sans: var(--font-plex), var(--font-plex-arabic), ui-sans-serif, system-ui, sans-serif;
+}
+
+html { background: var(--color-bg); }
+body { color: var(--color-ink); font-family: var(--font-sans); font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+:lang(ar) body { font-family: var(--font-plex-arabic), var(--font-plex), sans-serif; font-size: 16px; }
+.num { font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+
+@layer components {
+  .card { @apply rounded-xl border border-line bg-surface; }
+  .btn { @apply inline-flex items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3.5 py-2 text-sm font-semibold whitespace-nowrap transition hover:border-muted disabled:opacity-50; }
+  .btn-primary { @apply border-brand bg-brand text-white hover:border-brand-dark hover:bg-brand-dark; }
+  .btn-sm { @apply px-2.5 py-1 text-[13px]; }
+  .field { @apply w-full rounded-lg border border-line bg-surface px-3 py-2 text-[15px]; }
+  .label { @apply mb-1 block text-[13px] font-semibold text-muted; }
+  .eyebrow { @apply text-[11.5px] font-bold tracking-wider text-muted uppercase; }
+  .pill { @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold whitespace-nowrap; }
+}
