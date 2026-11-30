@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /** Réduit une photo à 1600 px en JPEG avant l'envoi : un chantier n'a pas toujours un bon réseau. */
 async function compress(file: File): Promise<File> {
@@ -45,5 +45,28 @@ export function CopyButton({ text, label, doneLabel, className = "btn btn-sm" }:
       }
       setDone(true); setTimeout(() => setDone(false), 2000);
     }}>{done ? doneLabel : label}</button>
+  );
+}
+
+/** Bouton de suppression : demande confirmation avant d'envoyer le formulaire. */
+export function ConfirmButton({ children, message, className = "btn btn-sm text-crit", formAction }: {
+  children: React.ReactNode; message: string; className?: string; formAction?: (fd: FormData) => void | Promise<void>;
+}) {
+  return <button className={className} formAction={formAction} onClick={(e) => { if (!window.confirm(message)) e.preventDefault(); }}>{children}</button>;
+}
+
+/** Menu déroulant : se referme quand on choisit une entrée ou qu'on touche ailleurs. */
+export function Dropdown({ className, summary, children }: { className?: string; summary: React.ReactNode; children: React.ReactNode }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const close = (e: Event) => { if (ref.current?.open && !ref.current.contains(e.target as Node)) ref.current.open = false; };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, []);
+  return (
+    <details ref={ref} className={className} onClick={(e) => { if ((e.target as HTMLElement).closest("a") && ref.current) ref.current.open = false; }}>
+      {summary}
+      {children}
+    </details>
   );
 }

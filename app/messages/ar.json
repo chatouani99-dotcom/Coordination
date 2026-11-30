@@ -17,7 +17,8 @@
   "nav": {
     "sites": "المواقع",
     "directory": "الدليل",
-    "logout": "خروج"
+    "logout": "خروج",
+    "menu": "القائمة"
   },
   "common": {
     "cancel": "إلغاء",
@@ -25,7 +26,8 @@
     "delete": "حذف",
     "compressing": "جارٍ التحضير…",
     "edit": "تعديل",
-    "copied": "تم النسخ ✓"
+    "copied": "تم النسخ ✓",
+    "confirmDelete": "حذف نهائي؟"
   },
   "dash": {
     "title": "لوحة المتابعة",
@@ -38,14 +40,16 @@
     "dossierDone": "مكتمل",
     "lateTasks": "{n} مهام متأخرة",
     "openReserves": "{n} تحفظات مفتوحة",
-    "kpiActive": "مواقع قيد الإنجاز",
-    "kpiOpened": "مواقع مفتوحة قيد التسوية",
+    "kpiActive": "قيد الإنجاز",
+    "kpiOpened": "مفتوحة",
     "kpiDossiers": "ملفات قيد المعالجة",
-    "kpiBlocked": "ملفات متوقفة أو متأخرة",
+    "kpiBlocked": "ملفات متوقفة",
     "empty": "لم يُسند إليك أي موقع بعد.",
     "active": "قيد الإنجاز",
     "opened": "مفتوحة — قيد التسوية",
-    "closed": "مغلقة"
+    "closed": "مغلقة",
+    "noOpeningDate": "تاريخ الافتتاح غير محدد",
+    "kpiReserves": "تحفظات مفتوحة"
   },
   "phase": {
     "lancement": "الانطلاق",
@@ -83,7 +87,7 @@
     "tabTeam": "المتدخلون",
     "back": "كل المواقع",
     "edit": "تعديل",
-    "progress": "تقدم الأشغال",
+    "progress": "التقدم",
     "plannedToday": "المتوقع إلى اليوم: {pct}%",
     "lateTasks": "{n} مهام متأخرة",
     "seeWorks": "عرض تفاصيل الأشغال",
@@ -110,7 +114,13 @@
     "tabDocuments": "الوثائق",
     "tabMeetings": "الاجتماعات",
     "tabJournal": "سجل الزيارات",
-    "tabReports": "التقارير"
+    "tabReports": "التقارير",
+    "nPending": "{n} جارية",
+    "lateBy": "تأخر {n} يوم",
+    "daysLeft": "باقي {n} يوم",
+    "noOpeningDate": "تاريخ الافتتاح غير محدد",
+    "keyDossiers": "الملفات الأساسية",
+    "byLot": "التقدم حسب الحصة"
   },
   "dossier": {
     "none": "لا يوجد ملف يخصك في هذا الموقع.",
@@ -135,7 +145,14 @@
     "newDossier": "ملف جديد",
     "newDossierHint": "لإجراء خاص بهذا الموقع: احتلال الملك العمومي، الاتصالات، السلامة من الحريق…",
     "newDossierPlaceholder": "اسم الملف…",
-    "createDossier": "إنشاء الملف"
+    "createDossier": "إنشاء الملف",
+    "allDone": "مكتمل",
+    "noSteps": "لا توجد مراحل",
+    "renameStep": "إعادة تسمية المرحلة",
+    "editDossier": "تعديل أو حذف هذا الملف",
+    "dossierTitle": "اسم الملف",
+    "deleteDossier": "حذف الملف",
+    "confirmDeleteDossier": "حذف هذا الملف وكل مراحله؟"
   },
   "works": {
     "unassigned": "غير مسندة",
@@ -155,11 +172,11 @@
     "remaining": "المتبقي",
     "remarksPlaceholder": "الأشغال المتبقية…",
     "verified": "التقدم المصادق عليه",
-    "record": "تسجيل",
-    "editTask": "تعديل المهمة",
+    "record": "تسجيل المعاينة",
+    "editTask": "تعديل أو حذف المهمة",
     "noTasks": "لا توجد مهام في هذه الحصة.",
     "addTask": "إضافة مهمة",
-    "editLot": "الحصة: المقاولة، مكتب الدراسات، الوزن",
+    "editLot": "تعديل الحصة",
     "lotCode": "الرمز",
     "lotName": "اسم الحصة",
     "contractor": "المقاولة",
@@ -172,7 +189,8 @@
     "prio_haute": "عالية",
     "prio_critique": "حرجة",
     "status": "آخر وضعية",
-    "statusPlaceholder": "آخر وضعية معاينة…"
+    "statusPlaceholder": "آخر وضعية معاينة…",
+    "nTasks": "{n} مهام"
   },
   "team": {
     "allSites": "ولوج لكل المواقع",

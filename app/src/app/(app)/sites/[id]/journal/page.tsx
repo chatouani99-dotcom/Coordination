@@ -10,7 +10,7 @@ import { canEditJournal } from "@/lib/policy";
 import { today } from "@/lib/progress";
 import { logWhatsapp } from "@/lib/reports";
 import { fmtDate } from "@/components/ui";
-import { CopyButton, PhotoInput } from "@/components/client";
+import { ConfirmButton, CopyButton, PhotoInput } from "@/components/client";
 import { Photos, attachmentsFor } from "@/components/photos";
 
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ jour?: string }> }) {
@@ -89,7 +89,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
               {g.summary && <p className="mt-2 text-sm whitespace-pre-line">{g.summary}</p>}
               {g.priorities && <div className="mt-2 text-sm"><span className="eyebrow">{t("priorities")}</span><p className="whitespace-pre-line">{g.priorities}</p></div>}
               <Photos items={photos.get(g.id)} />
-              {editable && <form action={deleteLog} className="mt-2"><input type="hidden" name="logId" value={g.id} /><button className="text-[13px] text-muted hover:text-crit">{tc("delete")}</button></form>}
+              {editable && <form action={deleteLog} className="mt-2"><input type="hidden" name="logId" value={g.id} /><ConfirmButton className="text-[13px] text-muted hover:text-crit" message={tc("confirmDelete")}>{tc("delete")}</ConfirmButton></form>}
             </article>
           );
         })}

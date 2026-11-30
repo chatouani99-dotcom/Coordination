@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
@@ -7,7 +6,7 @@ import { reserves } from "@/db/schema";
 import { requireUser, loadProject } from "@/lib/auth";
 import { isStaff } from "@/lib/policy";
 import { PhasePill } from "@/components/ui";
-import { Tabs } from "@/components/tabs";
+import { SiteNav } from "@/components/site-nav";
 
 export default async function SiteLayout({ children, params }: { children: React.ReactNode; params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -18,29 +17,22 @@ export default async function SiteLayout({ children, params }: { children: React
   const [t, tp] = await Promise.all([getTranslations("site"), getTranslations("phase")]);
   const base = `/sites/${p.id}`;
   const [{ n: openReserves }] = await db.select({ n: sql<number>`count(*)` }).from(reserves).where(and(eq(reserves.projectId, p.id), ne(reserves.status, "levee")));
-  const tabs = [
-    { href: base, label: t("tabOverview") },
-    { href: `${base}/travaux`, label: t("tabWorks") },
-    { href: `${base}/reserves`, label: t("tabReserves"), count: openReserves },
-    { href: `${base}/dossiers`, label: t("tabDossiers") },
-    { href: `${base}/documents`, label: t("tabDocuments") },
-    { href: `${base}/reunions`, label: t("tabMeetings"), prefix: true },
-    { href: `${base}/journal`, label: t("tabJournal") },
-    { href: `${base}/rapports`, label: t("tabReports") },
-    { href: `${base}/equipe`, label: t("tabTeam") },
+  const sections = [
+    { key: "overview", href: base, label: t("tabOverview") },
+    { key: "works", href: `${base}/travaux`, label: t("tabWorks") },
+    { key: "reserves", href: `${base}/reserves`, label: t("tabReserves"), count: Number(openReserves) },
+    { key: "dossiers", href: `${base}/dossiers`, label: t("tabDossiers") },
+    { key: "documents", href: `${base}/documents`, label: t("tabDocuments") },
+    { key: "meetings", href: `${base}/reunions`, label: t("tabMeetings"), prefix: true },
+    { key: "journal", href: `${base}/journal`, label: t("tabJournal") },
+    { key: "reports", href: `${base}/rapports`, label: t("tabReports") },
+    { key: "team", href: `${base}/equipe`, label: t("tabTeam") },
   ];
   return (
     <>
-      <Link href="/" className="text-[13px] text-muted hover:text-ink">← {t("back")}</Link>
-      <div className="mt-2 mb-5 border-b border-line">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 className="text-2xl font-bold">{p.name}</h1>
-          <PhasePill phase={p.phase} label={tp(p.phase)} />
-          {isStaff(user, ctx) && <Link href={`${base}/modifier`} className="btn btn-sm ms-auto">{t("edit")}</Link>}
-        </div>
-        <div className="mb-2 text-sm text-muted">{[p.format, p.city, p.code].filter(Boolean).join(" · ")}</div>
-        <Tabs items={tabs} />
-      </div>
+      <SiteNav base={base} siteName={p.name} meta={[p.format, p.city].filter(Boolean).join(" · ")} sections={sections}
+        pill={<PhasePill phase={p.phase} label={tp(p.phase)} />} editHref={isStaff(user, ctx) ? `${base}/modifier` : null}
+        labels={{ allSites: t("back"), edit: t("edit") }} />
       {children}
     </>
   );

@@ -17,7 +17,8 @@
   "nav": {
     "sites": "Sites",
     "directory": "Directory",
-    "logout": "Sign out"
+    "logout": "Sign out",
+    "menu": "Menu"
   },
   "common": {
     "cancel": "Cancel",
@@ -25,7 +26,8 @@
     "delete": "Delete",
     "compressing": "Preparing…",
     "edit": "Edit",
-    "copied": "Copied ✓"
+    "copied": "Copied ✓",
+    "confirmDelete": "Delete permanently?"
   },
   "dash": {
     "title": "Dashboard",
@@ -38,14 +40,16 @@
     "dossierDone": "Complete",
     "lateTasks": "{n} task(s) overdue",
     "openReserves": "{n} open snag(s)",
-    "kpiActive": "Sites in progress",
-    "kpiOpened": "Opened, to close out",
+    "kpiActive": "In progress",
+    "kpiOpened": "Opened",
     "kpiDossiers": "Files in progress",
-    "kpiBlocked": "Files blocked or overdue",
+    "kpiBlocked": "Files blocked",
     "empty": "No site has been assigned to you yet.",
     "active": "In progress",
     "opened": "Opened — to close out",
-    "closed": "Closed"
+    "closed": "Closed",
+    "noOpeningDate": "Opening date to be set",
+    "kpiReserves": "Open snags"
   },
   "phase": {
     "lancement": "Kick-off",
@@ -83,7 +87,7 @@
     "tabTeam": "People",
     "back": "All sites",
     "edit": "Edit",
-    "progress": "Works progress",
+    "progress": "Progress",
     "plannedToday": "planned to date: {pct}%",
     "lateTasks": "{n} task(s) overdue",
     "seeWorks": "See works in detail",
@@ -110,7 +114,13 @@
     "tabDocuments": "Documents",
     "tabMeetings": "Meetings",
     "tabJournal": "Site log",
-    "tabReports": "Reports"
+    "tabReports": "Reports",
+    "nPending": "{n} open",
+    "lateBy": "{n} d overdue",
+    "daysLeft": "{n} d left",
+    "noOpeningDate": "Opening date to be set",
+    "keyDossiers": "Key files",
+    "byLot": "Progress per lot"
   },
   "dossier": {
     "none": "No file concerns you on this site.",
@@ -135,7 +145,14 @@
     "newDossier": "New file",
     "newDossierHint": "For a procedure specific to this site: public-space occupation, telecom, fire safety…",
     "newDossierPlaceholder": "File name…",
-    "createDossier": "Create file"
+    "createDossier": "Create file",
+    "allDone": "Complete",
+    "noSteps": "No steps",
+    "renameStep": "Rename step",
+    "editDossier": "Edit or delete this file",
+    "dossierTitle": "File name",
+    "deleteDossier": "Delete file",
+    "confirmDeleteDossier": "Delete this file and all its steps?"
   },
   "works": {
     "unassigned": "Not assigned",
@@ -155,11 +172,11 @@
     "remaining": "Remaining",
     "remarksPlaceholder": "Remaining work…",
     "verified": "Validated progress",
-    "record": "Record",
-    "editTask": "Edit task",
+    "record": "Save progress",
+    "editTask": "Edit or delete task",
     "noTasks": "No tasks in this lot.",
     "addTask": "Add task",
-    "editLot": "Lot: contractor, engineer, weight",
+    "editLot": "Edit lot",
     "lotCode": "Code",
     "lotName": "Lot name",
     "contractor": "Contractor",
@@ -172,7 +189,8 @@
     "prio_haute": "High",
     "prio_critique": "Critical",
     "status": "Latest status",
-    "statusPlaceholder": "Latest observed status…"
+    "statusPlaceholder": "Latest observed status…",
+    "nTasks": "{n} task(s)"
   },
   "team": {
     "allSites": "Access to all sites",

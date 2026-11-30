@@ -8,6 +8,7 @@ import { requireUser, loadProject } from "@/lib/auth";
 import { canSeeDocument, canUploadDocument, isStaff } from "@/lib/policy";
 import { localDate } from "@/lib/time";
 import { fmtDate } from "@/components/ui";
+import { ConfirmButton } from "@/components/client";
 
 const size = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} Mo` : `${Math.max(1, Math.round(n / 1024))} Ko`);
 /** Les plans portent un indice : la dernière version est mise en avant, les précédentes restent consultables. */
@@ -88,7 +89,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                           </form>
                         )}
                         {(staff || d.createdBy === user.userId) && (
-                          <form action={deleteDocument} className="mt-2"><input type="hidden" name="documentId" value={d.id} /><button className="btn btn-sm text-crit">{t("delete")}</button></form>
+                          <form action={deleteDocument} className="mt-2"><input type="hidden" name="documentId" value={d.id} /><ConfirmButton message={tc("confirmDelete")}>{t("delete")}</ConfirmButton></form>
                         )}
                       </details>
                     )}

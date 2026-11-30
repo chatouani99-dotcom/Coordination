@@ -398,6 +398,45 @@ const M2 = {
 };
 for (const [ns, keys] of Object.entries(M2)) M[ns] = { ...(M[ns] ?? {}), ...keys };
 
+// Interface téléphone.
+const M3 = {
+  nav: { menu: ["Menu", "Menu", "القائمة"] },
+  common: { confirmDelete: ["Supprimer définitivement ?", "Delete permanently?", "حذف نهائي؟"] },
+  dash: {
+    noOpeningDate: ["Date d'ouverture à fixer", "Opening date to be set", "تاريخ الافتتاح غير محدد"],
+    kpiReserves: ["Réserves ouvertes", "Open snags", "تحفظات مفتوحة"],
+    kpiActive: ["En cours", "In progress", "قيد الإنجاز"],
+    kpiOpened: ["Ouverts", "Opened", "مفتوحة"],
+    kpiBlocked: ["Dossiers bloqués", "Files blocked", "ملفات متوقفة"],
+    opened: ["Ouverts — à solder", "Opened — to close out", "مفتوحة — قيد التسوية"],
+  },
+  site: {
+    nPending: ["{n} en cours", "{n} open", "{n} جارية"],
+    lateBy: ["dépassée de {n} j", "{n} d overdue", "تأخر {n} يوم"],
+    daysLeft: ["J-{n}", "{n} d left", "باقي {n} يوم"],
+    noOpeningDate: ["Date d'ouverture à fixer", "Opening date to be set", "تاريخ الافتتاح غير محدد"],
+    keyDossiers: ["Dossiers clés", "Key files", "الملفات الأساسية"],
+    byLot: ["Avancement par lot", "Progress per lot", "التقدم حسب الحصة"],
+    progress: ["Avancement", "Progress", "التقدم"],
+  },
+  works: {
+    nTasks: ["{n} tâche(s)", "{n} task(s)", "{n} مهام"],
+    record: ["Enregistrer le constat", "Save progress", "تسجيل المعاينة"],
+    editLot: ["Modifier le lot", "Edit lot", "تعديل الحصة"],
+    editTask: ["Modifier ou supprimer la tâche", "Edit or delete task", "تعديل أو حذف المهمة"],
+  },
+  dossier: {
+    allDone: ["Terminé", "Complete", "مكتمل"],
+    noSteps: ["Aucune étape", "No steps", "لا توجد مراحل"],
+    renameStep: ["Renommer l'étape", "Rename step", "إعادة تسمية المرحلة"],
+    editDossier: ["Modifier ou supprimer ce dossier", "Edit or delete this file", "تعديل أو حذف هذا الملف"],
+    dossierTitle: ["Intitulé du dossier", "File name", "اسم الملف"],
+    deleteDossier: ["Supprimer le dossier", "Delete file", "حذف الملف"],
+    confirmDeleteDossier: ["Supprimer ce dossier et toutes ses étapes ?", "Delete this file and all its steps?", "حذف هذا الملف وكل مراحله؟"],
+  },
+};
+for (const [ns, keys] of Object.entries(M3)) M[ns] = { ...(M[ns] ?? {}), ...keys };
+
 ["fr", "en", "ar"].forEach((locale, i) => {
   const out = Object.fromEntries(Object.entries(M).map(([ns, keys]) => [ns, Object.fromEntries(Object.entries(keys).map(([k, v]) => [k, v[i]]))]));
   writeFileSync(new URL(`../messages/${locale}.json`, import.meta.url), JSON.stringify(out, null, 2) + "\n");

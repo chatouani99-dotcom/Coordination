@@ -17,7 +17,8 @@
   "nav": {
     "sites": "Sites",
     "directory": "Annuaire",
-    "logout": "Quitter"
+    "logout": "Quitter",
+    "menu": "Menu"
   },
   "common": {
     "cancel": "Annuler",
@@ -25,7 +26,8 @@
     "delete": "Supprimer",
     "compressing": "Préparation…",
     "edit": "Modifier",
-    "copied": "Copié ✓"
+    "copied": "Copié ✓",
+    "confirmDelete": "Supprimer définitivement ?"
   },
   "dash": {
     "title": "Tableau de bord",
@@ -38,14 +40,16 @@
     "dossierDone": "Terminé",
     "lateTasks": "{n} tâche(s) hors délai",
     "openReserves": "{n} réserve(s) ouverte(s)",
-    "kpiActive": "Sites en cours",
-    "kpiOpened": "Sites ouverts à solder",
+    "kpiActive": "En cours",
+    "kpiOpened": "Ouverts",
     "kpiDossiers": "Dossiers en cours",
-    "kpiBlocked": "Dossiers bloqués ou en retard",
+    "kpiBlocked": "Dossiers bloqués",
     "empty": "Aucun site ne vous est attribué pour le moment.",
     "active": "En cours",
     "opened": "Ouverts — à solder",
-    "closed": "Clôturés"
+    "closed": "Clôturés",
+    "noOpeningDate": "Date d'ouverture à fixer",
+    "kpiReserves": "Réserves ouvertes"
   },
   "phase": {
     "lancement": "Lancement",
@@ -83,7 +87,7 @@
     "tabTeam": "Intervenants",
     "back": "Tous les sites",
     "edit": "Modifier",
-    "progress": "Avancement des travaux",
+    "progress": "Avancement",
     "plannedToday": "prévu à ce jour : {pct} %",
     "lateTasks": "{n} tâche(s) hors délai",
     "seeWorks": "Voir le détail des travaux",
@@ -110,7 +114,13 @@
     "tabDocuments": "Documents",
     "tabMeetings": "Réunions",
     "tabJournal": "Journal",
-    "tabReports": "Rapports"
+    "tabReports": "Rapports",
+    "nPending": "{n} en cours",
+    "lateBy": "dépassée de {n} j",
+    "daysLeft": "J-{n}",
+    "noOpeningDate": "Date d'ouverture à fixer",
+    "keyDossiers": "Dossiers clés",
+    "byLot": "Avancement par lot"
   },
   "dossier": {
     "none": "Aucun dossier ne vous concerne sur ce site.",
@@ -135,7 +145,14 @@
     "newDossier": "Nouveau dossier",
     "newDossierHint": "Pour une démarche propre à ce site : occupation du domaine public, télécom, sécurité incendie…",
     "newDossierPlaceholder": "Intitulé du dossier…",
-    "createDossier": "Créer le dossier"
+    "createDossier": "Créer le dossier",
+    "allDone": "Terminé",
+    "noSteps": "Aucune étape",
+    "renameStep": "Renommer l'étape",
+    "editDossier": "Modifier ou supprimer ce dossier",
+    "dossierTitle": "Intitulé du dossier",
+    "deleteDossier": "Supprimer le dossier",
+    "confirmDeleteDossier": "Supprimer ce dossier et toutes ses étapes ?"
   },
   "works": {
     "unassigned": "À attribuer",
@@ -155,11 +172,11 @@
     "remaining": "Reste à faire",
     "remarksPlaceholder": "Reste à faire…",
     "verified": "Avancement validé",
-    "record": "Valider",
-    "editTask": "Modifier la tâche",
+    "record": "Enregistrer le constat",
+    "editTask": "Modifier ou supprimer la tâche",
     "noTasks": "Aucune tâche dans ce lot.",
     "addTask": "Ajouter une tâche",
-    "editLot": "Lot : entreprise, BET, poids",
+    "editLot": "Modifier le lot",
     "lotCode": "Code",
     "lotName": "Nom du lot",
     "contractor": "Entreprise",
@@ -172,7 +189,8 @@
     "prio_haute": "Haute",
     "prio_critique": "Critique",
     "status": "Dernier état",
-    "statusPlaceholder": "Dernier état constaté…"
+    "statusPlaceholder": "Dernier état constaté…",
+    "nTasks": "{n} tâche(s)"
   },
   "team": {
     "allSites": "Accès à tous les sites",

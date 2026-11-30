@@ -10,7 +10,7 @@ import { canCreateReserve, canEditReserve, canMoveReserve } from "@/lib/policy";
 import { today } from "@/lib/progress";
 import { shortDateTime } from "@/lib/time";
 import { fmtDate } from "@/components/ui";
-import { PhotoInput } from "@/components/client";
+import { ConfirmButton, PhotoInput } from "@/components/client";
 import { Photos, attachmentsFor } from "@/components/photos";
 
 const TONE: Record<ReserveStatus, string> = { ouverte: "bg-crit-soft text-crit", en_cours: "bg-warn-soft text-warn", a_verifier: "bg-info-soft text-info", levee: "bg-ok-soft text-ok" };
@@ -128,7 +128,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                       <input type="hidden" name="reserveId" value={r.id} />
                       <Fields r={r} />
                       <div className="flex justify-between gap-2">
-                        <button formAction={deleteReserve} className="btn btn-sm text-crit">{tc("delete")}</button>
+                        <ConfirmButton formAction={deleteReserve} message={tc("confirmDelete")}>{tc("delete")}</ConfirmButton>
                         <button className="btn btn-sm btn-primary">{tc("save")}</button>
                       </div>
                     </form>

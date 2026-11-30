@@ -6,6 +6,7 @@ import { isChattalManager } from "@/lib/policy";
 import { today } from "@/lib/progress";
 import { daysBetween } from "@/lib/templates";
 import { PhasePill, ProgressBar, STEP_DOT, fmtDate } from "@/components/ui";
+import { Icon } from "@/components/icons";
 
 type Row = Awaited<ReturnType<typeof dashboard>>[number];
 
@@ -20,91 +21,101 @@ export default async function Page() {
     .sort((a, b) => (b.project.openingDate ?? "").localeCompare(a.project.openingDate ?? ""));
   const closed = rows.filter((r) => r.project.phase === "cloture");
   const blocked = rows.reduce((n, r) => n + r.dossiers.filter((d) => d.summary.blocked || d.summary.overdue).length, 0);
-  const pendingDossiers = rows.reduce((n, r) => n + r.dossiers.filter((d) => d.summary.state !== "fait").length, 0);
+  const reserves = rows.reduce((n, r) => n + r.openReserves, 0);
   const canCreate = isChattalManager(user) || (user.orgType === "client" && user.access === "manager");
 
-  const Card = ({ r }: { r: Row }) => {
+  /** Les trois dossiers qui conditionnent l'ouverture, en pastilles : un coup d'œil suffit. */
+  const Dossiers = ({ r }: { r: Row }) => r.dossiers.length === 0 ? null : (
+    <div className="flex flex-wrap gap-1.5">
+      {r.dossiers.map(({ dossier, summary }) => (
+        <span key={dossier.id} className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium ${summary.blocked || summary.overdue ? "border-crit/30 bg-crit-soft text-crit" : "border-line text-muted"}`}>
+          <span className={`size-1.5 rounded-full ${STEP_DOT[summary.state]}`} />{td(dossier.type)}
+          <span className="num opacity-70">{summary.done}/{summary.total}</span>
+        </span>
+      ))}
+    </div>
+  );
+
+  const ActiveCard = ({ r }: { r: Row }) => {
     const p = r.project;
-    const isOpen = p.phase === "apres_ouverture" || p.phase === "cloture";
-    const left = !isOpen && p.targetOpeningDate ? daysBetween(on, p.targetOpeningDate) : null;
+    const left = p.targetOpeningDate ? daysBetween(on, p.targetOpeningDate) : null;
     return (
-      <Link href={`/sites/${p.id}`} className="card flex flex-col gap-3 p-4 transition hover:border-brand">
+      <Link href={`/sites/${p.id}`} className="card flex flex-col gap-3.5 p-4 transition active:scale-[.99] hover:border-brand">
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
-            <h3 className="truncate text-[17px] font-bold">{p.name}</h3>
-            <div className="text-[13px] text-muted">{[r.clientName, p.city].filter(Boolean).join(" · ")}</div>
+            <h3 className="truncate text-lg font-bold">{p.name}</h3>
+            <div className="truncate text-[13px] text-muted">{[r.clientName, p.city].filter(Boolean).join(" · ")}</div>
           </div>
           <PhasePill phase={p.phase} label={tp(p.phase)} />
         </div>
-        {!isOpen && (
-          <div>
-            <div className="mb-1.5 flex items-end justify-between gap-2">
-              <span className="num text-3xl leading-none font-bold">{Math.round(r.stats.verified)}<span className="text-base"> %</span></span>
-              <span className="num text-[13px] text-muted">{t("planned", { pct: Math.round(r.stats.planned) })}</span>
-            </div>
-            <ProgressBar verified={r.stats.verified} planned={r.stats.planned} />
+        <div>
+          <div className="mb-2 flex items-end justify-between gap-2">
+            <span className="num text-4xl leading-none font-bold">{Math.round(r.stats.verified)}<span className="text-lg"> %</span></span>
+            <span className="text-end text-[13px] leading-tight text-muted">
+              {p.targetOpeningDate ? <>{t("opening")}<br /><b className={`num ${left != null && left < 0 ? "text-crit" : left != null && left < 10 ? "text-warn" : "text-ink"}`}>{fmtDate(p.targetOpeningDate)} · {left != null && left < 0 ? t("lateBy", { n: -left }) : t("daysLeft", { n: left ?? 0 })}</b></> : t("noOpeningDate")}
+            </span>
           </div>
-        )}
-        <div className="flex justify-between gap-2 text-[13px]">
-          <span>{isOpen ? t("openedOn") : t("opening")} <b className="num">{fmtDate(isOpen ? p.openingDate : p.targetOpeningDate)}</b></span>
-          {left != null && <span className={`num font-semibold ${left < 0 ? "text-crit" : left < 10 ? "text-warn" : "text-muted"}`}>{left < 0 ? t("lateBy", { n: -left }) : t("daysLeft", { n: left })}</span>}
+          <ProgressBar verified={r.stats.verified} planned={p.startDate ? r.stats.planned : null} />
         </div>
-        {r.dossiers.length > 0 && (
-          <ul className="space-y-1 border-t border-line pt-3 text-[13px]">
-            {r.dossiers.map(({ dossier, summary }) => (
-              <li key={dossier.id} className="flex items-center gap-2">
-                <span className={`size-2 flex-none rounded-full ${STEP_DOT[summary.state]}`} />
-                <span className="font-semibold">{td(dossier.type)}</span>
-                <span className={`min-w-0 flex-1 truncate ${summary.blocked || summary.overdue ? "font-semibold text-crit" : "text-muted"}`}>
-                  {summary.state === "fait" ? t("dossierDone") : summary.current?.title}
-                </span>
-                <span className="num text-muted">{summary.done}/{summary.total}</span>
-              </li>
-            ))}
-          </ul>
-        )}
+        <Dossiers r={r} />
         {(r.stats.late > 0 || r.openReserves > 0) && (
-          <div className="flex gap-3 text-[13px] text-muted">
-            {r.stats.late > 0 && !isOpen && <span className="font-semibold text-crit">{t("lateTasks", { n: r.stats.late })}</span>}
-            {r.openReserves > 0 && <span>{t("openReserves", { n: r.openReserves })}</span>}
+          <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-line pt-3 text-[13px]">
+            {r.stats.late > 0 && <span className="font-semibold text-crit">{t("lateTasks", { n: r.stats.late })}</span>}
+            {r.openReserves > 0 && <span className="text-muted">{t("openReserves", { n: r.openReserves })}</span>}
           </div>
         )}
       </Link>
     );
   };
 
-  const Kpi = ({ v, l, alert }: { v: number; l: string; alert?: boolean }) => (
-    <div className="card px-4 py-3">
-      <div className={`num text-3xl leading-tight font-bold ${alert ? "text-crit" : ""}`}>{v}</div>
-      <div className="text-[13px] text-muted">{l}</div>
-    </div>
+  /** Site ouvert ou clôturé : une ligne suffit. */
+  const CompactRow = ({ r }: { r: Row }) => (
+    <Link href={`/sites/${r.project.id}`} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-0 hover:bg-sunk/50 active:bg-sunk">
+      <div className="min-w-0 flex-1">
+        <b className="block truncate text-[15px]">{r.project.name}</b>
+        <span className="num block truncate text-[13px] text-muted">{[r.project.city, r.project.openingDate ? `${t("openedOn")} ${fmtDate(r.project.openingDate)}` : null].filter(Boolean).join(" · ")}</span>
+      </div>
+      {r.openReserves > 0 && <span className="pill bg-warn-soft text-warn">{r.openReserves}</span>}
+      <span className="hidden sm:block"><Dossiers r={r} /></span>
+      <Icon name="chevron" className="size-4 text-muted" />
+    </Link>
   );
-  const Section = ({ title, list }: { title: string; list: Row[] }) => list.length === 0 ? null : (
-    <section className="mt-8">
-      <h2 className="mb-3 text-lg font-bold">{title} <span className="num text-muted">({list.length})</span></h2>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{list.map((r) => <Card key={r.project.id} r={r} />)}</div>
-    </section>
+
+  const Kpi = ({ v, l, alert }: { v: number; l: string; alert?: boolean }) => (
+    <div className="px-2 py-3 text-center">
+      <div className={`num text-2xl leading-none font-bold ${alert && v > 0 ? "text-crit" : ""}`}>{v}</div>
+      <div className="mt-1 text-[11.5px] leading-tight text-muted">{l}</div>
+    </div>
   );
 
   return (
     <>
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="flex-1">
-          <div className="eyebrow">{user.orgName}</div>
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="eyebrow truncate">{user.orgName}</div>
           <h1 className="text-2xl font-bold">{t("title")}</h1>
         </div>
         {canCreate && <Link href="/sites/nouveau" className="btn btn-primary">+ {t("newSite")}</Link>}
       </div>
-      <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="card mt-4 grid grid-cols-4 divide-x divide-line rtl:divide-x-reverse">
         <Kpi v={active.length} l={t("kpiActive")} />
         <Kpi v={opened.length} l={t("kpiOpened")} />
-        <Kpi v={pendingDossiers} l={t("kpiDossiers")} />
-        <Kpi v={blocked} l={t("kpiBlocked")} alert={blocked > 0} />
+        <Kpi v={reserves} l={t("kpiReserves")} />
+        <Kpi v={blocked} l={t("kpiBlocked")} alert />
       </div>
-      {rows.length === 0 && <div className="mt-8 rounded-xl border border-dashed border-line p-8 text-center text-muted">{t("empty")}</div>}
-      <Section title={t("active")} list={active} />
-      <Section title={t("opened")} list={opened} />
-      <Section title={t("closed")} list={closed} />
+      {rows.length === 0 && <div className="mt-8 rounded-2xl border border-dashed border-line p-8 text-center text-muted">{t("empty")}</div>}
+      {active.length > 0 && (
+        <section className="mt-7">
+          <h2 className="mb-3 text-[15px] font-bold">{t("active")} <span className="num font-normal text-muted">{active.length}</span></h2>
+          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">{active.map((r) => <ActiveCard key={r.project.id} r={r} />)}</div>
+        </section>
+      )}
+      {[[t("opened"), opened], [t("closed"), closed]].map(([title, list]) => (list as Row[]).length === 0 ? null : (
+        <section key={title as string} className="mt-7">
+          <h2 className="mb-3 text-[15px] font-bold">{title as string} <span className="num font-normal text-muted">{(list as Row[]).length}</span></h2>
+          <div className="card overflow-hidden">{(list as Row[]).map((r) => <CompactRow key={r.project.id} r={r} />)}</div>
+        </section>
+      ))}
     </>
   );
 }

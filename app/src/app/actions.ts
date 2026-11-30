@@ -11,7 +11,7 @@ import {
   organizations, progressUpdates, projectMembers, projects, tasks, users,
 } from "@/db/schema";
 import { createSession, destroySession, findAuthToken, issueAuthToken, loadProject, requireUser } from "@/lib/auth";
-import { hashPassword, newId, sha256, verifyPassword } from "@/lib/crypto";
+import { hashPassword, newId, verifyPassword } from "@/lib/crypto";
 import * as P from "@/lib/policy";
 import { createProjectFromTemplate, scheduleUndatedTasks } from "@/lib/projects";
 import { today } from "@/lib/progress";
@@ -243,8 +243,8 @@ export async function deleteDossier(fd: FormData) {
   const dossierId = z.string().uuid().parse(fd.get("dossierId"));
   const [d] = await db.select().from(dossiers).where(eq(dossiers.id, dossierId)).limit(1);
   const loaded = d && (await loadProject(user, d.projectId));
-  // Seuls les dossiers ajoutés à la main se suppriment ; les dossiers standard restent.
-  allow(!!loaded && P.isStaff(user, loaded.ctx) && d.type === "autre");
+  // Tout dossier se supprime, y compris ceux créés d'office avec le site : chaque site garde ceux qui le concernent.
+  allow(!!loaded && P.isStaff(user, loaded.ctx));
   await db.delete(dossiers).where(eq(dossiers.id, dossierId));
   await audit(user.userId, d.projectId, "dossier", dossierId, "delete", { title: d.title });
   revalidatePath(`/sites/${d.projectId}`, "layout");
