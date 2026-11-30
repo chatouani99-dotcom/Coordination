@@ -60,11 +60,14 @@ Fait :
 - journal de visite (effectifs, travaux constatés, photos, texte WhatsApp) ;
 - rapports : état d'avancement PDF, rapport photos PDF, point d'avancement WhatsApp.
 
-À faire : mise en ligne sur `opc.chattal-ingenierie.com` (base, variables, tâche planifiée, envoi d'e-mails), déclarations d'avancement par les entreprises, planning Gantt, archivage des sites clôturés.
+À faire : configuration de l'envoi d'e-mails, déclarations d'avancement par les entreprises, planning Gantt, archivage des sites clôturés.
 
-## Mise en ligne (à faire)
+## Mise en ligne
 
-1. Créer le sous-domaine et la base MySQL sur Hostinger, renseigner les variables de `app/.env.example`.
-2. `npx drizzle-kit migrate` puis `scripts/seed.ts` avec l'adresse de l'administrateur.
-3. Tâche planifiée toutes les 15 minutes : `GET https://opc.chattal-ingenierie.com/api/cron?cle=<CRON_SECRET>`.
-4. Sans configuration SMTP, les e-mails restent en file d'attente (table `email_outbox`) : rien n'est perdu, rien ne part.
+En ligne sur `https://opc.chattal-ingenierie.com` (Hostinger, offre Business, Node.js 22, base MySQL `u552693503_opc`).
+
+- Variables d'environnement réglées dans hPanel : voir `app/.env.example`. Les fichiers déposés vivent dans `chattal-data`, à côté de `public_html`, et survivent aux déploiements.
+- Déployer une nouvelle version : envoyer l'archive `git archive --format=zip -o app.zip HEAD:app` dans `public_html`, lancer la construction Node.js (type `next`), puis appeler `GET /api/setup` avec la clé `CRON_SECRET` (en-tête `Authorization: Bearer …`) : la route applique les migrations en attente et renvoie un auto-contrôle (dossier des fichiers, PDF, e-mails).
+- Tâche planifiée toutes les 15 minutes sur `/api/cron` : rappels de réunion et envoi des e-mails en attente.
+- Tant que l'envoi d'e-mails n'est pas configuré (`SMTP_*`), les messages restent en file d'attente dans la table `email_outbox` : rien n'est perdu, rien ne part.
+- Déploiement automatique à chaque `git push` : possible une fois le dépôt GitHub autorisé dans hPanel (Sites web → Gérer → Avancé → Git).

@@ -3,7 +3,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, eq, max } from "drizzle-orm";
+import { and, eq, isNull, max } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import {
@@ -42,7 +42,8 @@ export async function setPassword(fd: FormData) {
   const row = await findAuthToken(token);
   if (!row) redirect("/connexion?erreur=lien");
   await db.update(users).set({ passwordHash: await hashPassword(parsed.data.password) }).where(eq(users.id, row.userId));
-  await db.update(authTokens).set({ usedAt: new Date() }).where(eq(authTokens.tokenHash, sha256(token)));
+  // Le mot de passe choisi, tous les liens encore en circulation pour ce compte sont annulés.
+  await db.update(authTokens).set({ usedAt: new Date() }).where(and(eq(authTokens.userId, row.userId), isNull(authTokens.usedAt)));
   await createSession(row.userId);
   redirect("/");
 }
