@@ -1,5 +1,5 @@
 import "server-only";
-import PDFDocument from "pdfkit";
+import { PDFDocument } from "@/lib/pdf";
 import { and, asc, eq, gte, inArray, lte, ne } from "drizzle-orm";
 import { db } from "@/db";
 import {
@@ -7,6 +7,7 @@ import {
   projects, reserves, tasks,
 } from "@/db/schema";
 import { projectStats, today } from "./progress";
+import { readFileSync } from "node:fs";
 import { resolveStored } from "./storage";
 import { localDate, longDateTime } from "./time";
 import { fmtDate } from "@/components/ui";
@@ -216,7 +217,7 @@ export async function photosPdf(projectId: string, from: string, to: string): Pr
     const firstPage = i < 4, y0 = firstPage ? top : M;
     const h = firstPage ? ch : (doc.page.height - M - 44 - gap) / 2;
     const x = M + (i % 2) * (cw + gap), y = y0 + (Math.floor((i % 4) / 2)) * (h + gap);
-    try { doc.image(resolveStored(v.storagePath), x, y, { fit: [cw, h - 14], align: "center", valign: "center" }); }
+    try { doc.image(readFileSync(resolveStored(v.storagePath)), x, y, { fit: [cw, h - 14], align: "center", valign: "center" }); }
     catch { doc.rect(x, y, cw, h - 14).strokeColor(LINE).stroke(); }
     doc.font("Helvetica").fontSize(7.5).fillColor(GREY).text(`${SOURCE[d.entityType ?? ""] ?? "Photo"} · ${fmtDate(localDate(v.createdAt))}`, x, y + h - 10, { width: cw, lineBreak: false });
   });

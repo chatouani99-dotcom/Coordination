@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import PDFDocument from "pdfkit";
+import { PDFDocument } from "@/lib/pdf";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { runMigrations } from "@/db/migrate";
