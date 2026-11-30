@@ -36,10 +36,15 @@ It answers once with each person's starting PIN: note them, then change them in 
 `npm test` checks money, dates, the discount limit and overlap rules. Interface texts (French, English, Russian) live in `scripts/dict.py`.
 After a schema change: `npm run db:generate`.
 
+## Online
+
+Live on `https://immense-mediumblue-raven-64.hostingersite.com` (Hostinger Business, Node.js 22, database `u552693503_velours`).
+New version: upload `git archive --format=zip -o app.zip HEAD:salon` to the site's `public_html`, start a Node.js build (type `next`), then call `GET /api/setup` with `SETUP_SECRET` to apply pending migrations.
+
 ## Receipt printer (WDLink WD8280, 80 mm)
 
-Install the printer's Windows driver, set it as default printer with paper size 80 mm, margins "none".
-To print without the dialog, start Chrome with `--kiosk-printing` (shortcut target: `chrome.exe --kiosk-printing https://…/login`).
+- **Android tablet (the caisse):** the browser cannot reach a receipt printer by itself. Install the RawBT app, connect the printer in it (USB cable with an OTG adapter, or Bluetooth / network if the printer has it), then on any receipt open the line under the buttons and choose "receipt printer from a tablet". The device remembers it; receipts then print straight after payment and a cash sale opens the drawer.
+- **Computer:** install the printer driver, paper 80 mm, no margins; the receipt prints through the normal print window (`chrome --kiosk-printing` skips the window).
 
 ## Not built yet
 

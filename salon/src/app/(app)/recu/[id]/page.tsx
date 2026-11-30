@@ -4,6 +4,7 @@ import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { payments, staff, ticketLines, tickets } from "@/db/schema";
 import { requireDesk } from "@/lib/auth";
+import { receiptBytes } from "@/lib/escpos";
 import { mad, timeLabel } from "@/lib/format";
 import { tr } from "@/lib/i18n";
 import { isAdmin } from "@/lib/policy";
@@ -21,16 +22,27 @@ export default async function Receipt({ params, searchParams }: { params: Promis
   if (!Number.isInteger(id)) notFound();
   const [tk] = await db.select().from(tickets).where(eq(tickets.id, id));
   if (!tk) notFound();
+  const wantsPrint = (await searchParams).print === "1" && tk.status === "paid";
   const lines = await db.select().from(ticketLines).where(eq(ticketLines.ticketId, id)).orderBy(asc(ticketLines.kind));
   const pays = await db.select().from(payments).where(eq(payments.ticketId, id));
   const names = new Map((await db.select({ id: staff.id, name: staff.name }).from(staff)).map((s) => [s.id, s.name]));
   const masters = [...new Set(lines.map((l) => l.masterId).filter(Boolean))].map((m) => names.get(m!)).join(", ");
   const [y, m, d] = tk.day.split("-");
+  const raw = Buffer.from(receiptBytes({
+    salon: SALON.name, tagline: SALON.tagline, address: SALON.address, phone: SALON.phone,
+    number: String(tk.id).padStart(6, "0"), when: `${d}/${m}/${y} ${timeLabel(tk.createdAt)}`, cashier: names.get(tk.cashierId) ?? "", masters, client: tk.clientName ?? undefined,
+    lines: lines.map((l) => ({ name: l.name, qty: l.qty, unit: mad(l.unitCents), total: mad(l.qty * l.unitCents) })),
+    subtotal: mad(tk.subtotalCents), discount: tk.discountCents ? mad(tk.discountCents) : undefined, total: mad(tk.totalCents),
+    payments: pays.map((p) => ({ label: METHOD[p.method], amount: mad(p.amountCents) })), voided: tk.status === "void",
+    // The drawer opens only for a fresh cash sale, not for a reprint.
+    openDrawer: wantsPrint && pays.some((p) => p.method === "cash"),
+  })).toString("base64");
 
   return (
     <div className="mx-auto flex max-w-md flex-col items-center gap-4">
       <div className="no-print flex w-full flex-wrap gap-2">
-        <PrintButton label={t("Print")} auto={(await searchParams).print === "1" && tk.status === "paid"} />
+        <PrintButton label={t("Print")} auto={wantsPrint} raw={raw}
+          labels={{ system: t("Printing: this device's print window"), tablet: t("Printing: receipt printer from a tablet"), hint: t("On an Android tablet, install the RawBT app, connect the receipt printer in it, then choose the tablet mode here. This device remembers the choice.") }} />
         <Link href="/caisse" className="btn btn-primary flex-1">{t("New ticket")}</Link>
         <Link href="/journee" className="btn">{t("Day report")}</Link>
       </div>

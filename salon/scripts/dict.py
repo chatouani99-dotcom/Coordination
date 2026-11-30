@@ -89,6 +89,10 @@ D = {
 "example": ["exemple", "пример"], "Alert at": ["Alerte à", "Сигнал при"], "Sold to clients": ["Vendu aux clientes", "Продаётся клиентам"], "salon use": ["usage salon", "для салона"],
 "Used in salon": ["Utilisé au salon", "Использовано в салоне"], "Delivery": ["Livraison", "Поставка"], "Correction": ["Correction", "Корректировка"], "Quantity": ["Quantité", "Количество"],
 "OK": ["OK", "ОК"], "No product yet.": ["Aucun produit pour l'instant.", "Товаров пока нет."], "Add a product": ["Ajouter un produit", "Добавить товар"],
+"Printing: this device's print window": ["Impression : fenêtre d'impression de l'appareil", "Печать: окно печати устройства"],
+"Printing: receipt printer from a tablet": ["Impression : imprimante ticket depuis une tablette", "Печать: чековый принтер с планшета"],
+"On an Android tablet, install the RawBT app, connect the receipt printer in it, then choose the tablet mode here. This device remembers the choice.":
+  ["Sur une tablette Android, installez l'application RawBT, connectez-y l'imprimante ticket, puis choisissez ici le mode tablette. L'appareil retient ce choix.", "На планшете Android установите приложение RawBT, подключите в нём чековый принтер и выберите здесь режим планшета. Устройство запомнит выбор."],
 "Last movements": ["Derniers mouvements", "Последние движения"], "Sale": ["Vente", "Продажа"],
 }
 used = set()
