@@ -29,6 +29,13 @@
       "when": 1796098564357,
       "tag": "0003_reliability",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1796139145613,
+      "tag": "0004_remove_test_drawer_sessions",
+      "breakpoints": true
     }
   ]
 }
