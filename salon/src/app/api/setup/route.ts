@@ -1,7 +1,7 @@
 import type { RowDataPacket } from "mysql2";
 import { pool } from "@/db";
 import { runMigrations } from "@/db/migrate";
-import { BACKUP_DIR, listBackups, restoreBackup, writeBackup } from "@/lib/backup";
+import { BACKUP_DIR, fingerprint, importPreviousBackups, listBackups, restoreBackup, writeBackup } from "@/lib/backup";
 import { cronToken, isSetupCall } from "@/lib/secrets";
 import { seedInitial } from "@/lib/seed";
 import { saveSetting } from "@/lib/settings";
@@ -16,6 +16,10 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   if (!isSetupCall(req)) return new Response("Refused", { status: 401 });
   const url = new URL(req.url);
+
+  // Read-only: what is in the database right now, table by table. Used to compare two sites during a move.
+  if (url.searchParams.get("fingerprint")) return Response.json({ tables: await fingerprint(), backups: await listBackups() });
+  if (url.searchParams.get("import")) return Response.json({ imported: await importPreviousBackups(), backups: (await listBackups()).length });
 
   const restore = url.searchParams.get("restore");
   if (restore) {

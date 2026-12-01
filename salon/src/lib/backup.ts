@@ -8,6 +8,8 @@ import { pool } from "@/db";
 
 // Outside the website folder: never served to the public, and kept from one version of the app to the next.
 export const BACKUP_DIR = path.resolve(process.env.BACKUP_DIR ?? path.join(homedir(), "velours-backups"));
+// When the site is moved to another address, the previous site's backup folder: read from, never written to.
+const PREVIOUS_DIR = process.env.RESTORE_FROM_DIR ? path.resolve(process.env.RESTORE_FROM_DIR) : null;
 const KEEP = 45;
 const NAME = /^velours-\d{4}-\d{2}-\d{2}-\d{4,6}\.json\.gz$/;
 
@@ -54,7 +56,8 @@ const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
  */
 export async function restoreBackup(file: string): Promise<Record<string, number>> {
   if (!NAME.test(file)) throw new Error("Unknown backup file");
-  const dump = JSON.parse(gunzipSync(await readFile(path.join(BACKUP_DIR, file))).toString()) as Dump;
+  const raw = await readFile(path.join(BACKUP_DIR, file)).catch(async (e) => { if (!PREVIOUS_DIR) throw e; return readFile(path.join(PREVIOUS_DIR, file)); });
+  const dump = JSON.parse(gunzipSync(raw).toString()) as Dump;
   if (dump.version !== 1) throw new Error("Unsupported backup format");
   await writeBackup();
   const existing = new Set(await tableNames());
@@ -86,4 +89,30 @@ export async function restoreBackup(file: string): Promise<Record<string, number
   } catch (e) { await conn.rollback(); throw e; }
   finally { await conn.query("set foreign_key_checks = 1"); conn.release(); }
   return counts;
+}
+
+/** Copies the previous site's backups into this site's folder, without replacing any file already here. */
+export async function importPreviousBackups(): Promise<string[]> {
+  if (!PREVIOUS_DIR) return [];
+  await mkdir(BACKUP_DIR, { recursive: true, mode: 0o700 });
+  const copied: string[] = [];
+  for (const f of (await readdir(PREVIOUS_DIR)).filter((x) => NAME.test(x)).sort()) {
+    try { await writeFile(path.join(BACKUP_DIR, f), await readFile(path.join(PREVIOUS_DIR, f)), { mode: 0o600, flag: "wx" }); copied.push(f); }
+    catch (e) { if ((e as { code?: string }).code !== "EEXIST") throw e; }
+  }
+  return copied;
+}
+
+/** Row count and a fingerprint of every table, to prove two databases hold the same data. */
+export async function fingerprint(): Promise<Record<string, { rows: number; hash: string }>> {
+  const { createHash } = await import("node:crypto");
+  const out: Record<string, { rows: number; hash: string }> = {};
+  for (const t of await tableNames()) {
+    const [rows] = await pool.query<RowDataPacket[]>(`select * from \`${t}\``);
+    // Sorted by content, so the order rows come back in does not matter.
+    // The "last backup" note is rewritten by the very act of backing up: it is the one row allowed to differ.
+    const lines = (rows as Record<string, unknown>[]).filter((r) => !(t === "settings" && r.key === "backup")).map((r) => JSON.stringify(Object.keys(r).sort().map((k) => [k, r[k] instanceof Date ? (r[k] as Date).toISOString() : typeof r[k] === "object" && r[k] !== null ? JSON.stringify(r[k]) : r[k]]))).sort();
+    out[t] = { rows: lines.length, hash: createHash("sha256").update(lines.join("\n")).digest("hex").slice(0, 16) };
+  }
+  return out;
 }
