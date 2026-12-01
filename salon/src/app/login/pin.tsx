@@ -2,7 +2,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { login } from "../actions";
 import type { Result } from "@/lib/action-kit";
-import { ActionForm } from "@/components/form";
+import { ActionForm, callAction } from "@/components/form";
 import { tr, type Locale } from "@/lib/i18n";
 
 type Member = { id: string; name: string; role: string; color: string; locale: Locale };
@@ -17,7 +17,7 @@ export function PinLogin({ team }: { team: Member[] }) {
   const t = tr(who?.locale ?? "fr");
 
   const submit = (p: string) => start(async () => {
-    const r = await login(who!.id, p);
+    const r = await callAction(() => login(who!.id, p));
     if (r.error) { setError(r.error); setPin(""); return; }
     window.location.assign("/agenda");
   });

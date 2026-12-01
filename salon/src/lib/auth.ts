@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { and, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
-import { sessions, staff, type Locale, type Role } from "@/db/schema";
+import { sessions, staff, throttle, type Locale, type Role } from "@/db/schema";
 import { newToken, sha256, verifyPassword } from "./crypto";
 import { isAdmin, isDesk } from "./policy";
 import { getSettings } from "./settings";
@@ -89,6 +89,17 @@ export async function checkPin(staffId: string, pin: string): Promise<"ok" | "ba
   }
   const failed = s.failedPins + 1;
   const lock = failed >= MAX_PIN_TRIES;
-  await db.update(staff).set({ failedPins: lock ? 0 : failed, lockedUntil: lock ? new Date(Date.now() + LOCK_MINUTES * 60000) : null }).where(eq(staff.id, s.id));
+  // Each new block within a day lasts longer: 5 minutes, 30 minutes, 2 hours, then 12 hours.
+  // Guessing a 4-digit PIN this way would take months instead of days.
+  let minutes = LOCK_MINUTES;
+  if (lock) {
+    const key = `locks:${s.id}`;
+    const [t] = await db.select().from(throttle).where(eq(throttle.key, key));
+    const recent = t && Date.now() - t.windowStart.getTime() < 86400000 ? t.count : 0;
+    minutes = [5, 30, 120, 720][Math.min(recent, 3)];
+    await db.insert(throttle).values({ key, count: recent + 1, windowStart: recent ? t!.windowStart : new Date(), lockedUntil: null })
+      .onDuplicateKeyUpdate({ set: { count: recent + 1, windowStart: recent ? t!.windowStart : new Date() } });
+  }
+  await db.update(staff).set({ failedPins: lock ? 0 : failed, lockedUntil: lock ? new Date(Date.now() + minutes * 60000) : null }).where(eq(staff.id, s.id));
   return lock ? "locked" : "bad";
 }

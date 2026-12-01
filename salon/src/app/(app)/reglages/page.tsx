@@ -10,13 +10,16 @@ import { changeSalonCode, signOutEveryone } from "../../actions";
 import { saveHours, saveRules, saveSalon } from "../../actions-settings";
 import { hhmm, mad } from "@/lib/format";
 import { headers } from "next/headers";
-import { SignOutAll } from "./client";
+import { PrinterTools, SignOutAll } from "./client";
+import { drawerBytes, testBytes } from "@/lib/escpos";
+import { errorLog } from "@/db/schema";
+import { noteDrawerOpened } from "../../actions";
 
 const EVENT: Record<string, string> = {
   "login.ok": "Sign-in", "login.failed": "Wrong PIN", "login.locked": "Account locked", "ticket.void": "Ticket cancelled", "ticket.discount": "Discount",
   "cash.close": "Drawer closed", "staff.update": "Account changed", "staff.create": "Account created", "service.update": "Price list changed",
   "appointment.cancelled": "Appointment cancelled", "appointment.noshow": "No-show recorded", "backup.download": "Backup downloaded",
-  "security.salon_code_changed": "Salon code changed", "security.sign_out_everyone": "Everyone signed out", "settings.update": "Settings changed", "stock.remove_demo": "Examples removed",
+  "security.salon_code_changed": "Salon code changed", "security.sign_out_everyone": "Everyone signed out", "settings.update": "Settings changed", "stock.remove_demo": "Examples removed", "drawer.opened": "Drawer opened without a sale", "staff.hours": "Working hours changed",
 };
 
 export default async function Reglages() {
@@ -26,6 +29,8 @@ export default async function Reglages() {
   const names = new Map((await db.select({ id: staff.id, name: staff.name }).from(staff)).map((x) => [x.id, x.name]));
   const log = await db.select().from(auditLog).orderBy(desc(auditLog.createdAt)).limit(120);
   const owner = me.role === "owner";
+  const errors = owner ? await db.select().from(errorLog).orderBy(desc(errorLog.createdAt)).limit(15) : [];
+  const b64 = (u: Uint8Array) => Buffer.from(u).toString("base64");
   const last = s.backup.lastAt ? new Date(s.backup.lastAt) : null;
   const host = (await headers()).get("host") ?? "";
   const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -115,6 +120,24 @@ export default async function Reglages() {
           </section>
         )}
       </div>
+      <section className="card mt-4 p-4">
+        <h2 className="eyebrow mb-2">{t("Receipt printer and cash drawer (tablet)")}</h2>
+        <PrinterTools test={b64(testBytes(s.salon.name))} drawer={b64(drawerBytes())} onDrawer={noteDrawerOpened} labels={{ test: t("Print a test ticket"), drawer: t("Open the cash drawer") }} />
+        <ol className="mt-3 list-decimal space-y-1 pl-5 text-[13px] text-muted">
+          <li>{t("Install the RawBT app on the tablet and connect the printer in it (USB cable with an OTG adapter, Bluetooth or Wi-Fi).")}</li>
+          <li>{t("Press “Print a test ticket”. If the tablet asks which app to use, choose RawBT and “always”.")}</li>
+          <li>{t("The drawer opens only if its cable is plugged into the back of the printer. Its key locks it or opens it by hand.")}</li>
+          <li>{t("Then, on any receipt, choose the tablet printing mode once: receipts print by themselves after each payment.")}</li>
+        </ol>
+      </section>
+      {owner && errors.length > 0 && (
+        <section className="card mt-4 min-w-0 overflow-x-auto">
+          <h2 className="eyebrow px-3 pt-3">{t("Technical errors")}</h2>
+          <table className="tbl mt-1"><tbody>
+            {errors.map((e) => <tr key={e.id}><td className="num whitespace-nowrap">{salonDay(e.createdAt).slice(5).split("-").reverse().join("/")} {timeLabel(e.createdAt)}</td><td>{e.place}</td><td className="text-[13px] break-all text-muted">{e.message}</td></tr>)}
+          </tbody></table>
+        </section>
+      )}
       <section className="card mt-4 min-w-0 overflow-x-auto">
         <h2 className="eyebrow px-3 pt-3">{t("Activity log")}</h2>
         <table className="tbl mt-1">

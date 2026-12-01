@@ -23,6 +23,7 @@ const voucherCode = () => "VM" + Array.from({ length: 7 }, () => ALPHABET[random
 const normCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
 
 const ticketInput = z.object({
+  clientKey: z.string().min(8).max(40),
   lines: z.array(z.object({
     kind: z.enum(LINE_KINDS), refId: z.string().max(36), qty: z.number().int().min(1).max(99),
     unitCents: z.number().int().min(0).max(10_000_000), masterId: z.string().uuid().nullable(), clientPackageId: z.string().uuid().nullable(),
@@ -44,6 +45,10 @@ export async function createTicket(input: z.input<typeof ticketInput>): Promise<
     const admin = isAdmin(me.role);
     for (const m of MONEY_METHODS) if (v.pay[m] > 0 && !s.payments.methods.includes(m)) refuse("This payment method is not accepted.");
     if (v.pointsUsed > 0 && !s.loyalty.enabled) refuse("Loyalty points are not enabled.");
+
+    // The same ticket sent again (retry after a lost connection, double tap): answer with the one already recorded.
+    const [already] = await db.select({ id: tickets.id }).from(tickets).where(eq(tickets.clientKey, v.clientKey));
+    if (already) return { ok: true, id: already.id };
 
     let approvedBy: string | null = null;
     const session = await openSession();
@@ -141,7 +146,7 @@ export async function createTicket(input: z.input<typeof ticketInput>): Promise<
       }
       const [res] = await tx.insert(tickets).values({
         day, cashierId: me.id, clientId, clientName: v.clientName || null, subtotalCents: subtotal, discountCents: v.discountCents, totalCents: total,
-        discountApprovedBy: approvedBy, appointmentId: apptId, cashSessionId: session?.id ?? null, pointsEarned: earned,
+        discountApprovedBy: approvedBy, appointmentId: apptId, cashSessionId: session?.id ?? null, pointsEarned: earned, clientKey: v.clientKey,
       });
       const ticketId = res.insertId;
       await tx.insert(ticketLines).values(named.map((l) => ({ id: newId(), ticketId, kind: l.kind, refId: l.refId, name: l.name, qty: l.qty, unitCents: l.unitCents, masterId: l.masterId, clientPackageId: l.clientPackageId })));
@@ -186,7 +191,7 @@ export async function createTicket(input: z.input<typeof ticketInput>): Promise<
     });
     revalidatePath("/", "layout");
     return result;
-  }, "desk");
+  }, "desk", "createTicket");
 }
 
 export async function voidTicket(_: Result, fd: FormData): Promise<Result> {

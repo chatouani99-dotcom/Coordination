@@ -14,3 +14,16 @@ export function SignOutAll({ action, label, hint }: { action: (prev: Result) => 
     </ActionForm>
   );
 }
+
+/**
+ * Printer set-up helpers for the tablet: a test ticket and the drawer, sent straight to the RawBT app.
+ * Nothing is recorded as a sale.
+ */
+export function PrinterTools({ test, drawer, labels, onDrawer }: { test: string; drawer: string; labels: { test: string; drawer: string }; onDrawer: () => Promise<Result> }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      <a className="btn" href={`rawbt:base64,${test}`}>🖨 {labels.test}</a>
+      <a className="btn" href={`rawbt:base64,${drawer}`} onClick={() => { onDrawer().catch(() => {}); }}>{labels.drawer}</a>
+    </div>
+  );
+}

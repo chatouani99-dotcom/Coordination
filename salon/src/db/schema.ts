@@ -124,6 +124,9 @@ export const tickets = mysqlTable("tickets", {
   appointmentId: id("appointment_id"),
   cashSessionId: id("cash_session_id").references(() => cashSessions.id),
   pointsEarned: int("points_earned").notNull().default(0),
+  // Chosen by the caisse screen for each ticket it builds: sending the same ticket twice (a retry after a lost
+  // connection, a double tap) gives back the first one instead of charging again.
+  clientKey: varchar("client_key", { length: 40 }).unique(),
   createdAt: now(),
 }, (t) => [index("tickets_day").on(t.day)]);
 
@@ -266,3 +269,13 @@ export const loyaltyMoves = mysqlTable("loyalty_moves", {
   reason: varchar("reason", { length: 40 }).notNull(),
   createdAt: now(),
 }, (t) => [index("loyalty_client").on(t.clientId)]);
+
+/** Unexpected failures, kept so they can be read from Settings instead of the hosting panel. */
+export const errorLog = mysqlTable("error_log", {
+  id: id().primaryKey(),
+  place: varchar("place", { length: 80 }).notNull(),
+  message: varchar("message", { length: 600 }).notNull(),
+  detail: text("detail"),
+  staffId: id("staff_id"),
+  createdAt: now(),
+});

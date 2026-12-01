@@ -88,5 +88,13 @@ export const MIGRATIONS: { tag: string; statements: string[] }[] = [
       "CREATE INDEX `breaks_staff` ON `staff_breaks` (`staff_id`);",
       "CREATE INDEX `hours_staff` ON `staff_hours` (`staff_id`);"
     ]
+  },
+  {
+    "tag": "0003_reliability",
+    "statements": [
+      "CREATE TABLE `error_log` (\n\t`id` varchar(36) NOT NULL,\n\t`place` varchar(80) NOT NULL,\n\t`message` varchar(600) NOT NULL,\n\t`detail` text,\n\t`staff_id` varchar(36),\n\t`created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,\n\tCONSTRAINT `error_log_id` PRIMARY KEY(`id`)\n);",
+      "ALTER TABLE `tickets` ADD `client_key` varchar(40);",
+      "ALTER TABLE `tickets` ADD CONSTRAINT `tickets_client_key_unique` UNIQUE(`client_key`);"
+    ]
   }
 ];

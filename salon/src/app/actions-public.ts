@@ -63,13 +63,18 @@ export async function publicBook(input: z.input<typeof bookInput>): Promise<Resu
   return guarded(async () => {
     const s = await getSettings();
     if (!s.booking.enabled) refuse("Online booking is closed.");
-    if (!(await allowAttempt(`book:${await clientIp()}`, 6, 3600, 3600))) refuse("Too many attempts. Try again later.");
+    // Per address, and for the whole site: a flood of fake requests stops by itself, and the desk keeps working.
+    if (!(await allowAttempt(`book:${await clientIp()}`, 6, 3600, 3600)) || !(await allowAttempt("book:all", 40, 3600, 1800))) refuse("Too many attempts. Try again later.");
     const v = bookInput.parse(input);
     const tel = v.phone ?? refuse("Your phone number is needed to confirm.");
     if (tel.replace(/\D/g, "").length < 9) refuse("Your phone number is needed to confirm.");
     const from = notBefore(v.day, s.booking.leadMinutes);
     if (from === null || v.startMin < from || v.day > addDays(salonDay(), s.booking.daysAhead)) refuse("This time is no longer available.");
     const { svc, duration } = await bookable(v.serviceIds);
+    // The same request sent twice (a retry on a weak connection) is one booking.
+    const [twin] = await db.select({ status: appointments.status }).from(appointments)
+      .where(and(eq(appointments.clientPhone, tel), eq(appointments.day, v.day), eq(appointments.startMin, v.startMin), inArray(appointments.status, ["booked", "pending"])));
+    if (twin) return { ok: true, status: twin.status } as Result;
     // One phone number holds at most three upcoming bookings: enough for a real client, useless for blocking the agenda.
     const upcoming = await db.select({ id: appointments.id }).from(appointments)
       .where(and(eq(appointments.clientPhone, tel), inArray(appointments.status, ["booked", "pending"])));
@@ -92,5 +97,5 @@ export async function publicBook(input: z.input<typeof bookInput>): Promise<Resu
       });
     });
     return { ok: true, status } as Result;
-  }).then((r) => r as Result & { status?: "booked" | "pending" });
+  }, "publicBook").then((r) => r as Result & { status?: "booked" | "pending" });
 }

@@ -7,7 +7,7 @@ import type { Result } from "@/lib/action-kit";
 import { hhmm, mad, SLOT_MIN } from "@/lib/format";
 import { addAppointmentItem, moveAppointment, saveAppointment, setAppointmentStatus } from "../../actions-agenda";
 import { findClients, type ClientCard } from "../../actions-caisse";
-import { Dialog, leaveIfSignedOut } from "@/components/form";
+import { callAction, Dialog, leaveIfSignedOut } from "@/components/form";
 import { useT } from "@/components/i18n";
 
 type Master = { id: string; name: string; color: string };
@@ -51,7 +51,7 @@ export function AgendaGrid({ day, nowMin, range, masters, appts, services, avail
   }, [busy, router]);
 
   const move = (a: Appt, masterId: string, startMin: number, force = false) => start(async () => {
-    const r = await moveAppointment(a.id, day, startMin, masterId, force);
+    const r = await callAction(() => moveAppointment(a.id, day, startMin, masterId, force), true);
     leaveIfSignedOut(r);
     const why = forceReason(r);
     if (why) { setAsk({ text: why, go: () => { setAsk(null); move(a, masterId, startMin, true); } }); return; }
@@ -181,7 +181,7 @@ function BookingDialog({ day, draft, range, masters, services, onClose }: { day:
   useEffect(() => {
     if (d.id || q.trim().length < 2) { setFound([]); return; }
     let live = true;
-    const id = setTimeout(async () => { const r = await findClients(q); if (live) setFound(r); }, 250);
+    const id = setTimeout(async () => { const r = await findClients(q).catch(() => []); if (live) setFound(r); }, 250);
     return () => { live = false; clearTimeout(id); };
   }, [q, d.id]);
   const exact = found.some((c) => c.name === d.clientName && (c.phone ?? "") === d.clientPhone);
@@ -191,7 +191,7 @@ function BookingDialog({ day, draft, range, masters, services, onClose }: { day:
     setD({ ...d, clientName: c.name, clientPhone: c.phone ?? "", serviceIds: ids, masterId: m, durationMin: null }); setFound([]);
   };
   const submit = (force = false) => start(async () => {
-    const r = await saveAppointment({ id: d.id, day, startMin: d.startMin, durationMin: duration, masterId: d.masterId, clientName: d.clientName, clientPhone: d.clientPhone, serviceIds: d.serviceIds, note: d.note, force });
+    const r = await callAction(() => saveAppointment({ id: d.id, day, startMin: d.startMin, durationMin: duration, masterId: d.masterId, clientName: d.clientName, clientPhone: d.clientPhone, serviceIds: d.serviceIds, note: d.note, force }), true);
     leaveIfSignedOut(r);
     const f = forceReason(r);
     if (f) { setWhy(f); setError(""); return; }
@@ -274,7 +274,7 @@ function DetailDialog({ a, master, services, desk, onClose, onEdit, onMove }: { 
   const [pending, start] = useTransition();
   const [extra, setExtra] = useState("");
   const [confirm, setConfirm] = useState<"cancelled" | "noshow" | null>(null);
-  const act = (fn: () => Promise<Result>, close = false) => start(async () => { const r = await fn(); leaveIfSignedOut(r); if (r.error) setError(r.error); else { setError(""); if (close) onClose(); } });
+  const act = (fn: () => Promise<Result>, close = false) => start(async () => { const r = await callAction(fn); leaveIfSignedOut(r); if (r.error) setError(r.error); else { setError(""); if (close) onClose(); } });
   const paid = !!a.ticketId, waiting = a.status === "pending";
   return (
     <Dialog title={a.clientName} onClose={onClose}>

@@ -16,5 +16,24 @@ export const pool = g.__pool ?? mysql.createPool({
 });
 if (process.env.NODE_ENV !== "production") g.__pool = pool;
 
+/** A connection the database server dropped while it sat idle fails on first use; the next one from the pool works. */
+export const isConnectionError = (e: unknown) => {
+  const x = e as { code?: string; message?: string; fatal?: boolean } | null;
+  return !!x && (["PROTOCOL_CONNECTION_LOST", "ECONNRESET", "EPIPE", "ETIMEDOUT", "ECONNREFUSED", "PROTOCOL_ENQUEUE_AFTER_FATAL_ERROR"].includes(x.code ?? "") || /closed state|Connection lost|Pool is closed/i.test(x.message ?? ""));
+};
+// Reads are repeated once, transparently: asking again cannot change anything. Writes are never repeated here.
+const g2 = pool as unknown as { __retry?: boolean; query: (...a: unknown[]) => Promise<unknown>; execute: (...a: unknown[]) => Promise<unknown> };
+if (!g2.__retry) {
+  g2.__retry = true;
+  for (const m of ["query", "execute"] as const) {
+    const raw = g2[m].bind(pool);
+    g2[m] = async (...a: unknown[]) => {
+      const sql = typeof a[0] === "string" ? a[0] : (a[0] as { sql?: string })?.sql ?? "";
+      try { return await raw(...a); }
+      catch (e) { if (isConnectionError(e) && /^\s*select\b/i.test(sql)) return raw(...a); throw e; }
+    };
+  }
+}
+
 export const db = drizzle(pool, { schema, mode: "default" });
 export { schema };

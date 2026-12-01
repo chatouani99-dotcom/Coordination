@@ -13,6 +13,23 @@ export function row(left: string, right: string, width = WIDTH): string {
   return (l.length > room ? l.slice(0, room) : l.padEnd(room)) + " " + r;
 }
 
+/**
+ * Opens a cash drawer plugged into the printer's drawer socket (the RJ11 cable under the drawer).
+ * Printers wire the socket on pin 2 or pin 5 depending on the model: both pulses are sent, the unused one does nothing.
+ */
+export const DRAWER_KICK = [ESC, 0x70, 0, 25, 250, ESC, 0x70, 1, 25, 250];
+export const drawerBytes = () => Uint8Array.from([ESC, 0x40, ...DRAWER_KICK]);
+
+/** A short ticket to check the connection, the paper width and the cutter. */
+export function testBytes(salon: string): Uint8Array {
+  const out: number[] = [ESC, 0x40, ESC, 0x61, 1];
+  const text = (s: string) => { for (const ch of ascii(s)) out.push(ch.charCodeAt(0)); out.push(0x0a); };
+  text(salon); text("Test d'impression"); text("-".repeat(WIDTH)); text("123456789012345678901234567890123456789012345678");
+  text("Si cette ligne tient sur une seule ligne,"); text("le papier 80 mm est bien regle.");
+  out.push(0x0a, 0x0a, 0x0a, GS, 0x56, 66, 0);
+  return Uint8Array.from(out);
+}
+
 export type ReceiptData = {
   salon: string; tagline: string; address?: string; phone?: string;
   number: string; when: string; cashier: string; masters?: string; client?: string;
@@ -32,7 +49,7 @@ export function receiptBytes(r: ReceiptData): Uint8Array {
   const big = (on: boolean) => cmd(GS, 0x21, on ? 0x11 : 0x00);
 
   cmd(ESC, 0x40); // reset
-  if (r.openDrawer) cmd(ESC, 0x70, 0, 25, 250); // kick the cash drawer plugged into the printer
+  if (r.openDrawer) out.push(...DRAWER_KICK);
   center(true); bold(true); big(true); text(r.salon); big(false); bold(false);
   text(r.tagline);
   if (r.address) text(r.address);

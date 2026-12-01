@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { cashMovements, cashSessions, clients, products, services, sessions, staff, stockMovements, LOCALES, MOVE_REASONS, ROLES } from "@/db/schema";
@@ -16,8 +16,9 @@ import { allowAttempt, clearAttempts, clientIp } from "@/lib/throttle";
 // ---------------------------------------------------------------- Sign-in
 export async function enterSalonCode(_: Result, fd: FormData): Promise<Result> {
   // Ten guesses per quarter of an hour from one address, then half an hour of silence.
+  // The second, site-wide counter holds even if someone disguises their address on every try.
   const key = `code:${await clientIp()}`;
-  if (!(await allowAttempt(key, 10, 900, 1800))) return { error: "Too many attempts. Try again later." };
+  if (!(await allowAttempt(key, 10, 900, 1800)) || !(await allowAttempt("code:all", 60, 900, 900))) return { error: "Too many attempts. Try again later." };
   if (!(await trustDevice(String(fd.get("code") ?? "")))) return { error: "Wrong code." };
   await clearAttempts(key);
   return { ok: true };
@@ -25,10 +26,10 @@ export async function enterSalonCode(_: Result, fd: FormData): Promise<Result> {
 export async function login(staffId: string, pin: string): Promise<Result> {
   if (!(await deviceTrusted())) return { error: "Not allowed." };
   // Besides the per-account lock: one address cannot keep trying account after account.
-  if (!(await allowAttempt(`pin:${await clientIp()}`, 40, 900, 1800))) return { error: "Too many attempts. Try again later." };
+  if (!(await allowAttempt(`pin:${await clientIp()}`, 40, 900, 1800)) || !(await allowAttempt("pin:all", 300, 900, 600))) return { error: "Too many attempts. Try again later." };
   const r = await checkPin(staffId, pin);
   if (r !== "ok") await audit(db, staffId, r === "locked" ? "login.locked" : "login.failed", "staff", staffId);
-  if (r === "locked") return { error: "Too many attempts. Wait 5 minutes." };
+  if (r === "locked") return { error: "Too many wrong PINs. This account is blocked for a while; an admin can unblock it by setting a new PIN." };
   if (r === "bad") return { error: "Wrong PIN." };
   await audit(db, staffId, "login.ok", "staff", staffId);
   await createSession(staffId);
@@ -62,7 +63,14 @@ export async function openCash(_: Result, fd: FormData): Promise<Result> {
   return run(async (me) => {
     const v = z.object({ float: money }).parse(fields(fd));
     if (await openSession()) refuse("The drawer is already open.");
-    await db.insert(cashSessions).values({ id: newId(), day: salonDay(), openedBy: me.id, openedAt: new Date(), floatCents: v.float });
+    const id = newId();
+    await db.insert(cashSessions).values({ id, day: salonDay(), openedBy: me.id, openedAt: new Date(), floatCents: v.float });
+    // Two people pressing "open" at the same instant: the earlier one stays, the other is undone.
+    const open = await db.select({ id: cashSessions.id, openedAt: cashSessions.openedAt }).from(cashSessions).where(isNull(cashSessions.closedAt));
+    if (open.length > 1 && open.sort((a, b) => a.openedAt.getTime() - b.openedAt.getTime() || a.id.localeCompare(b.id))[0].id !== id) {
+      await db.delete(cashSessions).where(eq(cashSessions.id, id));
+      refuse("The drawer is already open.");
+    }
     revalidatePath("/journee");
   }, "desk");
 }
@@ -193,4 +201,9 @@ export async function signOutEveryone(_: Result): Promise<Result> {
     await db.delete(sessions);
     await audit(db, me.id, "security.sign_out_everyone", "settings", "security");
   }, "admin");
+}
+
+/** The desk opened the drawer without a sale (to give change, to check): allowed, and written down. */
+export async function noteDrawerOpened(): Promise<Result> {
+  return run(async (me) => { await audit(db, me.id, "drawer.opened", "cash", "manual"); }, "desk", "noteDrawerOpened");
 }

@@ -1,7 +1,7 @@
 "use client";
 import { useState, useTransition } from "react";
 import { markReminded, setAppointmentStatus } from "../../actions-agenda";
-import { leaveIfSignedOut } from "@/components/form";
+import { callAction, leaveIfSignedOut } from "@/components/form";
 import { useT } from "@/components/i18n";
 
 type Pending = { id: string; label: string; detail: string; phone: string | null; confirm: string | null; decline: string | null };
@@ -12,7 +12,7 @@ export function Requests({ pending, reminders }: { pending: Pending[]; reminders
   const t = useT();
   const [error, setError] = useState("");
   const [busy, start] = useTransition();
-  const act = (fn: () => Promise<{ error?: string }>) => start(async () => { const r = await fn(); leaveIfSignedOut(r); setError(r.error ?? ""); });
+  const act = (fn: () => Promise<{ error?: string }>) => start(async () => { const r = await callAction(fn, true); leaveIfSignedOut(r); setError(r.error ?? ""); });
   return (
     <div className="mb-3 grid gap-3 lg:grid-cols-2">
       {pending.length > 0 && (

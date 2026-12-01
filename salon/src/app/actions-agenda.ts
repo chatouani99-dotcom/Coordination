@@ -35,6 +35,12 @@ export async function saveAppointment(input: z.input<typeof apptInput>): Promise
       if (!m) refuse("Choose a master.");
       const pic = (await dayPicture(tx, v.day, hours, [v.masterId])).get(v.masterId)!;
       const others = pic.busy.filter((b) => b.id !== v.id);
+      if (!v.id) {
+        // The same booking sent twice (retry, double tap) is the booking already made, not a clash with itself.
+        const [twin] = await tx.select({ id: appointments.id }).from(appointments).where(and(eq(appointments.day, v.day), eq(appointments.startMin, v.startMin),
+          eq(appointments.masterId, v.masterId), eq(appointments.clientName, v.clientName), inArray(appointments.status, ["booked", "pending"])));
+        if (twin) return;
+      }
       if (overlapsBusy(v.startMin, v.durationMin, others)) refuse(PROBLEM_TEXT.busy);
       const problem = placementProblem(v.startMin, v.durationMin, pic.window, pic.blocks, others);
       if (problem && !v.force) return { error: `FORCE:${PROBLEM_TEXT[problem]}` };
@@ -50,7 +56,7 @@ export async function saveAppointment(input: z.input<typeof apptInput>): Promise
         await tx.update(appointments).set(row).where(eq(appointments.id, v.id));
       } else await tx.insert(appointments).values({ id: newId(), ...row, createdBy: me.id });
     });
-  }, "desk").then((r) => { revalidatePath("/agenda"); return r; });
+  }, "desk", "saveAppointment").then((r) => { revalidatePath("/agenda"); return r; });
 }
 
 /** Moves an appointment to another time, day or master, keeping its client and services. */

@@ -3,6 +3,7 @@ import { useEffect, useState, useTransition } from "react";
 import { hhmm, mad } from "@/lib/format";
 import { tr, type Locale } from "@/lib/i18n";
 import { publicBook, publicSlots } from "../actions-public";
+import { callAction } from "@/components/form";
 
 type Svc = { id: string; category: string; name: string; priceCents: number; durationMin: number; variablePrice: boolean };
 type Slot = { startMin: number; masterIds: string[] };
@@ -31,13 +32,13 @@ export function BookingFlow({ open, needsConfirmation, services, masters, days, 
     setTime(null); setSlots(null);
     if (!day || !picked.length) return;
     let live = true;
-    publicSlots(day, picked, master).then((r) => { if (!live) return; if (r.error) { setError(r.error); setSlots([]); } else { setError(""); setSlots(r.times ?? []); } });
+    publicSlots(day, picked, master).catch(() => ({ error: "Connection problem. Check the internet and try again." } as { error?: string; times?: Slot[] })).then((r) => { if (!live) return; if (r.error) { setError(r.error); setSlots([]); } else { setError(""); setSlots(r.times ?? []); } });
     return () => { live = false; };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const dayName = (d: string, long = false) => new Intl.DateTimeFormat(INTL[locale] ?? "fr-FR", { timeZone: "UTC", weekday: long ? "long" : "short", day: "numeric", month: long ? "long" : "short" }).format(new Date(`${d}T12:00:00Z`));
   const submit = () => start(async () => {
-    const r = await publicBook({ day: day!, startMin: time!, serviceIds: picked, masterId: master, ...form });
+    const r = await callAction(() => publicBook({ day: day!, startMin: time!, serviceIds: picked, masterId: master, ...form }), true);
     if (r.error) { setError(r.error); if (r.error.startsWith("This time")) { setTime(null); setSlots((s) => s?.filter((x) => x.startMin !== time) ?? null); } }
     else setDone(r.status ?? "pending");
   });

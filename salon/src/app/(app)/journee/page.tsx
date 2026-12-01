@@ -11,6 +11,8 @@ import { isRevenue, netByLine } from "@/lib/money";
 import { getSettings } from "@/lib/settings";
 import { ActionForm } from "@/components/form";
 import { addCashMovement, closeCash, openCash } from "../../actions";
+import { drawerBytes } from "@/lib/escpos";
+import { OpenDrawer } from "./drawer";
 
 const METHODS = [{ id: "cash", label: "Cash" }, { id: "card", label: "Card" }, { id: "transfer", label: "Transfer" }, { id: "voucher", label: "Gift voucher" }, { id: "package", label: "Package" }, { id: "points", label: "Points" }] as const;
 
@@ -106,7 +108,10 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
         </section>
 
         <section className="card p-4">
-          <h2 className="eyebrow mb-2">{t("Cash drawer")}</h2>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h2 className="eyebrow">{t("Cash drawer")}</h2>
+            <OpenDrawer bytes={Buffer.from(drawerBytes()).toString("base64")} label={t("Open the cash drawer")} />
+          </div>
           {current && live ? (
             <>
               <dl className="num grid grid-cols-2 gap-y-1 text-sm">

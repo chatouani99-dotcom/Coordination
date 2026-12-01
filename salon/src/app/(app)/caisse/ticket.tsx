@@ -5,7 +5,7 @@ import type { LineKind, MONEY_METHODS } from "@/db/schema";
 import { mad, parseMad } from "@/lib/format";
 import { isDiscountable } from "@/lib/money";
 import { checkVoucher, createTicket, findClients, type ClientCard } from "../../actions-caisse";
-import { Dialog, leaveIfSignedOut } from "@/components/form";
+import { callAction, Dialog, leaveIfSignedOut } from "@/components/form";
 import { useT } from "@/components/i18n";
 
 type Money = (typeof MONEY_METHODS)[number];
@@ -44,6 +44,8 @@ export function TicketBuilder({ admin, rules, services, products, packages, mast
   const [needPin, setNeedPin] = useState(false);
   const [approver, setApprover] = useState({ staffId: admins[0]?.id ?? "", pin: "" });
   const [pending, start] = useTransition();
+  // One key for this ticket, kept for as long as the screen builds it: however many times it is sent, it is charged once.
+  const [clientKey] = useState(() => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).slice(0, 40));
 
   // The client's file (points, packages) follows what is typed; an exact phone match selects her.
   const q = clientPhone.replace(/\D/g, "").length >= 6 ? clientPhone : clientName;
@@ -51,7 +53,7 @@ export function TicketBuilder({ admin, rules, services, products, packages, mast
     if (q.trim().length < 2) { setFound([]); return; }
     let live = true;
     const id = setTimeout(async () => {
-      const r = await findClients(q); if (!live) return;
+      const r = await findClients(q).catch(() => []); if (!live) return;
       setFound(r);
       const digits = clientPhone.replace(/[^\d+]/g, "");
       const same = digits ? r.find((c) => c.phone === digits) : undefined;
@@ -100,16 +102,17 @@ export function TicketBuilder({ admin, rules, services, products, packages, mast
   });
   const addGift = () => { const v = parseMad(giftAmount); if (v && v >= 5000) { setLines((ls) => [...ls, fixed("voucher", "", t("Gift voucher"), v)]); setGiftAmount(""); } };
   const verifyVoucher = () => start(async () => {
-    const r = await checkVoucher(voucherCode);
+    const r = await checkVoucher(voucherCode).catch(() => ({ error: "Connection problem. Check the internet and try again." } as { error?: string; code?: string; balanceCents?: number }));
     if (r.error || !r.code) { setError(r.error ?? "Unknown gift voucher."); setVoucher(null); } else { setVoucher({ code: r.code, balanceCents: r.balanceCents! }); setError(""); }
   });
 
   const submit = (withApprover: boolean) => start(async () => {
-    const r = await createTicket({
+    const r = await callAction(() => createTicket({
+      clientKey,
       lines: lines.map(({ kind, refId, qty, unitCents, masterId, clientPackageId }) => ({ kind, refId, qty, unitCents, masterId, clientPackageId })),
       discountCents: disc, clientName, clientPhone, appointmentId: appt?.id ?? null, pay,
       voucher: voucher && voucherPart > 0 ? { code: voucher.code, amountCents: voucherPart } : null, pointsUsed, approver: withApprover ? approver : null,
-    });
+    }), true);
     leaveIfSignedOut(r);
     if (r.error === "ADMIN_PIN") { setNeedPin(true); setError(""); return; }
     if (r.error) { setError(r.error); setApprover((a) => ({ ...a, pin: "" })); return; }
