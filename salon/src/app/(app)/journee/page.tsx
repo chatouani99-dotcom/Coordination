@@ -11,9 +11,10 @@ import { Fragment } from "react";
 import { CURRENCY_SIGN, isRevenue, netByLine } from "@/lib/money";
 import { getSettings } from "@/lib/settings";
 import { ActionForm } from "@/components/form";
-import { addCashMovement, closeCash, openCash } from "../../actions";
-import { drawerBytes } from "@/lib/escpos";
-import { OpenDrawer } from "./drawer";
+import { addCashMovement, closeCash, openCash, payCommission } from "../../actions";
+import { commissionPaid } from "@/lib/reports";
+import { drawerBytes, paySheetBytes } from "@/lib/escpos";
+import { OpenDrawer, RollPrint } from "./drawer";
 
 const METHODS = [{ id: "cash", label: "Cash" }, { id: "card", label: "Card" }, { id: "transfer", label: "Transfer" }, { id: "voucher", label: "Gift voucher" }, { id: "package", label: "Package" }, { id: "points", label: "Points" }] as const;
 
@@ -79,6 +80,17 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
   const anyOpen = await openSession();
   const current = anyOpen && (day === today || anyOpen.day === day) ? anyOpen : null;
   const live = current ? await expectedCash(current) : null;
+  // What each master is still owed for this day, and her pay sheet for the receipt roll.
+  const dm = day.slice(5).split("-").reverse().join("/"), dmy = day.split("-").reverse().join("/");
+  const owed = new Map(await Promise.all(perMaster.map(async (m) => {
+    const done = await commissionPaid(m.id, day, day);
+    const left = Math.max(0, m.commission - done.paid);
+    const sheet = Buffer.from(paySheetBytes({
+      salon: "VELOURS DE MOSCOU", name: m.name, period: `${dmy} - ${dmy}`, lines: m.lines.map((l) => ({ day: dm, name: l.name, qty: l.qty, amount: mad(net(l)) })),
+      count: m.count, revenue: mad(m.revenue), pct: m.commissionPct, commission: mad(m.commission), paid: done.paid ? mad(done.paid) : undefined, remaining: mad(left),
+    })).toString("base64");
+    return [m.id, { paid: done.paid, left, blocked: done.straddling.length > 0, sheet }] as const;
+  })));
   const moves = current ? await db.select().from(cashMovements).where(eq(cashMovements.sessionId, current.id)).orderBy(asc(cashMovements.createdAt)) : [];
 
   return (
@@ -96,14 +108,34 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
         <section className="card overflow-x-auto">
           <h2 className="eyebrow px-3 pt-3">{t("By master")}</h2>
           <table className="tbl mt-1">
-            <thead><tr><th>{t("Master")}</th><th className="!text-right">{t("Services")}</th><th className="!text-right">{t("Revenue")}</th>{admin && <th className="!text-right">{t("Commission")}</th>}</tr></thead>
+            <thead><tr><th>{t("Master")}</th><th className="!text-right">{t("Services")}</th><th className="!text-right">{t("Revenue")}</th><th className="!text-right">{t("Commission")}</th></tr></thead>
             <tbody>
               {perMaster.map((m) => (
                 <tr key={m.id}><td><span className="mr-2 inline-block h-2.5 w-2.5 rounded-full" style={{ background: m.color }} />{m.name}</td>
                   <td className="num text-right">{m.count}</td><td className="num text-right font-semibold">{mad(m.revenue)}</td>
-                  {admin && <td className="num text-right">{m.commissionPct ? `${mad(m.commission)} (${m.commissionPct}%)` : "—"}</td>}</tr>
-              ))}
-              <tr><td>{t("Products")}</td><td /><td className="num text-right font-semibold">{mad(productSales)}</td>{admin && <td />}</tr>
+                  <td className="num text-right">{m.commissionPct ? `${mad(m.commission)} (${m.commissionPct}%)` : "—"}</td></tr>
+              )).flatMap((row, i) => {
+                // Under each master with a commission: what was handed over, and the button that takes the rest out of the drawer.
+                const m = perMaster[i], o = owed.get(m.id)!;
+                if (!m.commission && !o.paid) return [row];
+                return [row, (
+                  <tr key={`${m.id}-pay`}><td colSpan={4} className="!pt-0">
+                    <div className="flex flex-wrap items-center justify-end gap-2 text-[13px]">
+                      {o.paid > 0 && <span className="num font-semibold text-ok">✓ {t("Already paid")} {mad(o.paid)}</span>}
+                      {o.blocked ? <span className="text-muted">{t("Paid on a pay sheet covering several days.")}</span>
+                        : o.left > 0 && (current ? (
+                          <ActionForm action={payCommission} className="flex flex-wrap items-center justify-end gap-2">
+                            <input type="hidden" name="staffId" value={m.id} /><input type="hidden" name="from" value={day} /><input type="hidden" name="to" value={day} />
+                            <input name="amount" inputMode="decimal" aria-label={t("Pay from the drawer (MAD)")} defaultValue={mad(o.left).replace(/\s/g, "")} key={o.left} className="field num !min-h-9 !w-24 !py-1" />
+                            <button className="btn btn-sm btn-primary">{t("Pay the commission")}</button>
+                          </ActionForm>
+                        ) : <span className="text-muted">{t("Still to pay")} {mad(o.left)} — {t("Open the drawer to pay the commission from it.")}</span>)}
+                      <RollPrint bytes={o.sheet} label={`${t("Pay sheet")} ${m.name}`} />
+                    </div>
+                  </td></tr>
+                )];
+              })}
+              <tr><td>{t("Products")}</td><td /><td className="num text-right font-semibold">{mad(productSales)}</td><td /></tr>
             </tbody>
           </table>
         </section>

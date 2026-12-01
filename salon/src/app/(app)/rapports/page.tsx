@@ -99,7 +99,9 @@ export default async function Rapports({ searchParams }: { searchParams: Promise
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile label={t("Revenue")} value={`${mad(r.revenue)} MAD`} hint={t("services and products, after discounts")} strong />
-        <Tile label={t("Money collected")} value={`${mad(r.collected)} MAD`} hint={Object.entries(r.byMethod).map(([k, v]) => `${t(METHOD[k] ?? k)} ${mad(v)}`).join(" · ")} />
+        <Tile label={t("Money collected")} value={`${mad(r.collected)} MAD`} hint={t("paid by clients") + " · " + Object.entries(r.byMethod).map(([k, v]) => `${t(METHOD[k] ?? k)} ${mad(v)}`).join(" · ")} />
+        <Tile label={t("Commissions")} value={`${mad(r.commissionsDue)} MAD`} hint={`${t("Already paid")} ${mad(r.commissionsPaid)} · ${t("Still to pay")} ${mad(Math.max(0, r.commissionsDue - r.commissionsPaid))}`} />
+        <Tile label={t("Left for the salon")} value={`${mad(r.revenue - r.commissionsDue)} MAD`} hint={t("revenue minus the masters' commissions")} />
         <Tile label={t("Tickets")} value={String(r.count)} hint={`${t("average")} ${mad(r.average)} MAD`} />
         <Tile label={t("Discounts")} value={mad(r.discounts)} hint={r.voided ? `${r.voided} ${t("cancelled tickets")}` : ""} />
         <Tile label={t("Appointments")} value={String(r.appointments.total)} hint={`${r.appointments.online} ${t("online")} · ${r.appointments.noShow} ${t("No-show")}`} />

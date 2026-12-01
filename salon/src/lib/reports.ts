@@ -46,7 +46,12 @@ export async function periodReport(from: string, to: string) {
   const openVouchers = (await db.select().from(vouchers)).filter((v) => v.balanceCents > 0);
   const openPackages = (await db.select().from(clientPackages)).filter((p) => p.sessionsLeft > 0);
 
+  // Commissions handed over for work done in the period: money that left the drawer without being a refund or a sale.
+  const commissionsPaid = (await db.select().from(cashMovements)).filter((m) => m.payeeId && m.payFrom && m.payFrom >= from && m.payFrom <= to).reduce((n, m) => n - m.amountCents, 0);
+  const commissionsDue = masters.reduce((n, m) => n + m.commission, 0);
+
   return {
+    commissionsPaid, commissionsDue,
     from, to, team, tickets: all, paid, lines: lines.map((l) => ({ ...l, net: net(l), day: dayOf.get(l.ticketId)! })), pays, days, masters, byMethod,
     revenue, collected, count: paid.length, average: paid.length ? Math.round(revenue / paid.length) : 0,
     discounts: paid.reduce((n, t) => n + t.discountCents, 0), prepaidSold: lines.filter((l) => !isRevenue(l)).reduce((n, l) => n + net(l), 0),

@@ -119,7 +119,7 @@ export async function payCommission(_: Result, fd: FormData): Promise<Result> {
     await db.insert(cashMovements).values({ id, sessionId: s.id, amountCents: -v.amount, reason: `Commission ${m.name} ${v.from === v.to ? d(v.from) : `${d(v.from)}-${d(v.to)}`}`, staffId: me.id, payeeId: v.staffId, payFrom: v.from, payTo: v.to });
     await audit(db, me.id, "commission.paid", "staff", v.staffId, { amountCents: v.amount, from: v.from, to: v.to });
     revalidatePath("/journee"); revalidatePath("/rapports");
-  }, "admin");
+  }, "desk");
 }
 
 // ---------------------------------------------------------------- Admin: services, stock, team
