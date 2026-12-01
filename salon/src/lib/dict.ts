@@ -379,6 +379,7 @@ export const DICT: Record<string, [fr: string, ru: string]> = {
   "Technical errors": ["Erreurs techniques", "Технические ошибки"],
   "Drawer opened without a sale": ["Tiroir ouvert sans vente", "Ящик открыт без продажи"],
   "Working hours changed": ["Horaires modifiés", "График изменён"],
+  "{n} on the ticket": ["{n} sur le ticket", "В чеке: {n}"],
   "Last movements": ["Derniers mouvements", "Последние движения"],
   "Sale": ["Vente", "Продажа"],
 };

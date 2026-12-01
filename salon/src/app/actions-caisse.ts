@@ -51,7 +51,8 @@ export async function createTicket(input: z.input<typeof ticketInput>): Promise<
     if (already) return { ok: true, id: already.id };
 
     let approvedBy: string | null = null;
-    const session = await openSession();
+    // Enforced here as well as on the screen: a sale always belongs to an open drawer.
+    const session = (await openSession()) ?? refuse("The cash drawer is not open.");
     const day = salonDay();
 
     const result = await db.transaction(async (tx): Promise<Result> => {
@@ -146,7 +147,7 @@ export async function createTicket(input: z.input<typeof ticketInput>): Promise<
       }
       const [res] = await tx.insert(tickets).values({
         day, cashierId: me.id, clientId, clientName: v.clientName || null, subtotalCents: subtotal, discountCents: v.discountCents, totalCents: total,
-        discountApprovedBy: approvedBy, appointmentId: apptId, cashSessionId: session?.id ?? null, pointsEarned: earned, clientKey: v.clientKey,
+        discountApprovedBy: approvedBy, appointmentId: apptId, cashSessionId: session.id, pointsEarned: earned, clientKey: v.clientKey,
       });
       const ticketId = res.insertId;
       await tx.insert(ticketLines).values(named.map((l) => ({ id: newId(), ticketId, kind: l.kind, refId: l.refId, name: l.name, qty: l.qty, unitCents: l.unitCents, masterId: l.masterId, clientPackageId: l.clientPackageId })));

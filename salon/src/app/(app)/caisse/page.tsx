@@ -37,7 +37,7 @@ export default async function Caisse({ searchParams }: { searchParams: Promise<{
           ))}
         </div>
       )}
-      <TicketBuilder key={appt?.id ?? "new"} admin={isAdmin(me.role)}
+      <TicketBuilder key={appt?.id ?? "new"} admin={isAdmin(me.role)} drawerOpen={!!session}
         rules={{ methods: s.payments.methods, discountLimitPct: s.discountLimitPct, loyalty: s.loyalty }}
         services={svc.map((x) => ({ id: x.id, category: x.category, name: x.name, priceCents: x.priceCents, variablePrice: x.variablePrice }))}
         products={prods.map((p) => ({ id: p.id, category: p.category, name: p.name, priceCents: p.priceCents, qty: p.qty }))}

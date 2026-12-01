@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { LineKind, MONEY_METHODS } from "@/db/schema";
@@ -18,8 +19,8 @@ type Line = { key: number; kind: LineKind; refId: string; name: string; qty: num
 const LABEL: Record<Money, string> = { cash: "Cash", card: "Card", transfer: "Transfer" };
 let seq = 1;
 
-export function TicketBuilder({ admin, rules, services, products, packages, masters, admins, appt }: {
-  admin: boolean; rules: Rules; services: Svc[]; products: Prod[]; packages: Pkg[]; masters: Person[]; admins: Person[];
+export function TicketBuilder({ admin, drawerOpen, rules, services, products, packages, masters, admins, appt }: {
+  admin: boolean; drawerOpen: boolean; rules: Rules; services: Svc[]; products: Prod[]; packages: Pkg[]; masters: Person[]; admins: Person[];
   appt: { id: string; clientName: string; clientPhone: string; masterId: string; serviceIds: string[] } | null;
 }) {
   const t = useT();
@@ -82,7 +83,25 @@ export function TicketBuilder({ admin, rules, services, products, packages, mast
   const change = (parseMad(given || "0") ?? 0) - pay.cash;
   const noMaster = lines.some((l) => l.kind === "service" && !l.masterId);
   const needsPhone = lines.some((l) => l.kind === "package") && clientPhone.replace(/\D/g, "").length < 9;
-  const ready = lines.length > 0 && !noMaster && !needsPhone && paidSum === toCollect;
+  // No sale without an open drawer: otherwise the money taken would belong to no cash count.
+  const ready = drawerOpen && lines.length > 0 && !noMaster && !needsPhone && paidSum === toCollect;
+  // How many of each item are on the ticket, shown on the catalogue so a tap is never a guess.
+  const picked = (kind: LineKind, refId: string) => lines.filter((l) => l.kind === kind && l.refId === refId && !l.clientPackageId).reduce((n, l) => n + l.qty, 0);
+  const takeOne = (kind: LineKind, refId: string) => setLines((ls) => {
+    const i = ls.map((l) => l.kind === kind && l.refId === refId && !l.clientPackageId).lastIndexOf(true);
+    if (i < 0) return ls;
+    return ls[i].qty > 1 ? ls.map((l, n) => (n === i ? { ...l, qty: l.qty - 1 } : l)) : ls.filter((_, n) => n !== i);
+  });
+  const count = lines.reduce((n, l) => n + l.qty, 0);
+  // The floating summary is for when the ticket is out of sight; once the ticket is on screen it steps aside.
+  const [ticketInView, setTicketInView] = useState(false);
+  useEffect(() => {
+    const el = document.getElementById("ticket");
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => setTicketInView(e.isIntersecting && e.intersectionRect.height > 120), { threshold: [0, 0.1, 0.25, 0.5] });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   const patch = (key: number, p: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...p } : l)));
   const addService = (s: Svc) => setLines((ls) => {
@@ -120,7 +139,6 @@ export function TicketBuilder({ admin, rules, services, products, packages, mast
   });
 
   const cats = [...new Set((tab === "service" ? services : products).map((x) => x.category))];
-  const tile = "card flex min-h-[72px] cursor-pointer flex-col justify-between p-2.5 text-left transition hover:border-brand active:bg-brand-soft disabled:cursor-default disabled:opacity-50";
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
       <section className="min-w-0">
@@ -145,15 +163,13 @@ export function TicketBuilder({ admin, rules, services, products, packages, mast
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
                   {tab === "service"
                     ? services.filter((s) => s.category === c).map((s) => (
-                      <button key={s.id} onClick={() => addService(s)} className={tile}>
-                        <span className="text-[13.5px] leading-tight font-semibold">{s.name}</span>
+                      <Tile key={s.id} qty={picked("service", s.id)} onAdd={() => addService(s)} onLess={() => takeOne("service", s.id)} name={s.name}>
                         <span className="num text-sm text-brand">{s.variablePrice ? `${t("from")} ` : ""}{mad(s.priceCents)}</span>
-                      </button>))
+                      </Tile>))
                     : products.filter((p) => p.category === c).map((p) => (
-                      <button key={p.id} onClick={() => addProduct(p)} disabled={p.qty <= 0} className={tile}>
-                        <span className="text-[13.5px] leading-tight font-semibold">{p.name}</span>
+                      <Tile key={p.id} qty={picked("product", p.id)} max={p.qty} disabled={p.qty <= 0} onAdd={() => addProduct(p)} onLess={() => takeOne("product", p.id)} name={p.name}>
                         <span className="flex justify-between text-sm"><span className="num text-brand">{mad(p.priceCents)}</span><span className="num text-muted">{t("Stock")}: {p.qty}</span></span>
-                      </button>))}
+                      </Tile>))}
                 </div>
               </div>
             ))}
@@ -166,11 +182,10 @@ export function TicketBuilder({ admin, rules, services, products, packages, mast
               {packages.length === 0 && <p className="card p-4 text-sm text-muted">{t("No package yet. An admin adds them in Services.")}</p>}
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {packages.map((p) => (
-                  <button key={p.id} onClick={() => setLines((ls) => [...ls, fixed("package", p.id, p.name, p.priceCents)])} className={tile}>
-                    <span className="text-[13.5px] leading-tight font-semibold">{p.name}</span>
+                  <Tile key={p.id} qty={picked("package", p.id)} onAdd={() => setLines((ls) => [...ls, fixed("package", p.id, p.name, p.priceCents)])} onLess={() => takeOne("package", p.id)} name={p.name}>
                     <span className="text-[12.5px] text-muted">{p.sessions} × {p.service}</span>
                     <span className="num text-sm text-brand">{mad(p.priceCents)}</span>
-                  </button>
+                  </Tile>
                 ))}
               </div>
             </div>
@@ -187,7 +202,7 @@ export function TicketBuilder({ admin, rules, services, products, packages, mast
         )}
       </section>
 
-      <aside className="card h-fit p-4 lg:sticky lg:top-16">
+      <aside id="ticket" className="card h-fit scroll-mt-20 p-4 lg:sticky lg:top-16">
         <div className="grid grid-cols-2 gap-2">
           <input className="field" aria-label={t("Client")} placeholder={t("Client")} autoComplete="off" value={clientName} onChange={(e) => setClientName(e.target.value)} />
           <input className="field" aria-label={t("Phone")} placeholder={t("Phone")} type="tel" inputMode="tel" autoComplete="off" value={clientPhone} onChange={(e) => setClientPhone(e.target.value)} />
@@ -290,8 +305,17 @@ export function TicketBuilder({ admin, rules, services, products, packages, mast
         {error && <p role="alert" className="mt-3 rounded-lg bg-crit-soft px-3 py-2 text-sm font-semibold text-crit">{t(error)}</p>}
         {noMaster && <p className="mt-3 text-[13px] font-semibold text-crit">{t("Choose the master for each service.")}</p>}
         {needsPhone && <p className="mt-3 text-[13px] font-semibold text-crit">{t("A package needs the client's phone number.")}</p>}
+        {!drawerOpen && <p className="mt-3 text-[13px] font-semibold text-crit">{t("The cash drawer is not open.")} <Link href="/journee" className="underline">{t("Open it")}</Link></p>}
         <button className="btn btn-primary mt-3 h-14 w-full text-base" disabled={!ready || pending} onClick={() => submit(false)}>{pending ? "…" : `${t("Pay and print")} · ${mad(toCollect)} MAD`}</button>
       </aside>
+
+      {/* On a phone the ticket sits below the catalogue: this bar keeps its count and total in sight. */}
+      {count > 0 && !ticketInView && (
+        <button className="fixed inset-x-3 bottom-[4.25rem] z-20 flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-xl bg-brand px-4 text-sm font-bold text-white shadow-lg lg:hidden"
+          onClick={() => document.getElementById("ticket")?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+          <span>{t("{n} on the ticket", { n: count })}</span><span className="num">{mad(total)} MAD ↓</span>
+        </button>
+      )}
 
       {needPin && (
         <Dialog title={t("Admin approval")} onClose={() => setNeedPin(false)}>
@@ -301,6 +325,30 @@ export function TicketBuilder({ admin, rules, services, products, packages, mast
           {error && <p role="alert" className="mt-3 rounded-lg bg-crit-soft px-3 py-2 text-sm font-semibold text-crit">{t(error)}</p>}
           <button className="btn btn-primary mt-4 w-full" disabled={pending || approver.pin.length < 4} onClick={() => submit(true)}>{t("Approve and pay")}</button>
         </Dialog>
+      )}
+    </div>
+  );
+}
+
+/**
+ * One item of the catalogue. Tapping it adds one; once it is on the ticket the tile is outlined, shows how many,
+ * and offers − and + so the quantity can be set without scrolling down to the ticket.
+ */
+function Tile({ name, qty, max, disabled, onAdd, onLess, children }: { name: string; qty: number; max?: number; disabled?: boolean; onAdd: () => void; onLess: () => void; children: React.ReactNode }) {
+  const on = qty > 0, full = max !== undefined && qty >= max;
+  return (
+    <div className={`card relative flex min-h-[72px] flex-col overflow-hidden transition ${on ? "border-2 !border-brand bg-brand-soft" : ""} ${disabled ? "opacity-50" : ""}`}>
+      <button type="button" onClick={onAdd} disabled={disabled || full} aria-pressed={on}
+        className="flex flex-1 cursor-pointer flex-col justify-between gap-1 p-2.5 text-left hover:bg-brand-soft/60 active:bg-brand-soft disabled:cursor-default">
+        <span className={`text-[13.5px] leading-tight font-semibold ${on ? "pr-7" : ""}`}>{name}</span>
+        {children}
+      </button>
+      {on && <span className="num pointer-events-none absolute top-1.5 right-1.5 flex h-6 min-w-6 items-center justify-center rounded-full bg-brand px-1.5 text-xs font-bold text-white">{qty}</span>}
+      {on && (
+        <div className="flex border-t border-brand/30">
+          <button type="button" onClick={onLess} aria-label={`− ${name}`} className="min-h-10 flex-1 cursor-pointer text-lg font-bold text-brand hover:bg-surface">−</button>
+          <button type="button" onClick={onAdd} disabled={full} aria-label={`+ ${name}`} className="min-h-10 flex-1 cursor-pointer border-l border-brand/30 text-lg font-bold text-brand hover:bg-surface disabled:opacity-40">+</button>
+        </div>
       )}
     </div>
   );
