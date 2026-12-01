@@ -62,7 +62,7 @@ export default async function Receipt({ params, searchParams }: { params: Promis
       {/* The receipt is always in French: it is the client's document, whatever the language of the person at the desk. */}
       <div className="receipt num w-[72mm] border border-line bg-white p-3 font-mono text-[12px] leading-snug text-black shadow-sm">
         <div className="text-center">
-          <div className="text-[15px] font-bold tracking-wide">{SALON.name}</div>
+          <div className="text-[1.25em] font-bold tracking-wide">{SALON.name}</div>
           <div>{SALON.tagline}</div>
           {SALON.address && <div>{SALON.address}</div>}
           {SALON.phone && <div>{SALON.phone}</div>}
@@ -81,7 +81,7 @@ export default async function Receipt({ params, searchParams }: { params: Promis
         ))}
         <Rule />
         {tk.discountCents > 0 && <><Row l="Sous-total" r={mad(tk.subtotalCents)} /><Row l="Remise" r={`-${mad(tk.discountCents)}`} /></>}
-        <div className="flex justify-between text-[15px] font-bold"><span>TOTAL MAD</span><span>{mad(tk.totalCents)}</span></div>
+        <div className="flex justify-between text-[1.25em] font-bold"><span>TOTAL MAD</span><span>{mad(tk.totalCents)}</span></div>
         {payRows.map((p, i) => <Row key={i} l={p.label} r={p.amount} />)}
         {tk.status === "void" && <div className="mt-1 text-center font-bold">*** ANNULÉ ***</div>}
         <Rule />

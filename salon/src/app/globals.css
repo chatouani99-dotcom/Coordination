@@ -43,7 +43,9 @@ button, a, select, input, label { touch-action: manipulation; }
   .tbl td { @apply border-t border-line px-3 py-2 align-middle; }
 }
 
-/* Printing: the receipt goes on the 80 mm roll (72 mm printable); everything else (pay sheet) on a normal page. */
+/* Printing: the receipt goes on the 80 mm roll; everything else (pay sheet) on a normal page.
+   On Android (class set by the print button) the receipt fills the width of whatever paper the print service announces:
+   it ignores the page size asked for here and shrank the fixed 72 mm block onto a wider sheet, half the width of the roll. */
 @page receipt { size: 80mm auto; margin: 0; }
 @media print {
   html, body { background: #fff !important; }
@@ -51,4 +53,5 @@ button, a, select, input, label { touch-action: manipulation; }
   main { padding: 0 !important; max-width: none !important; }
   .card { border: 0 !important; }
   .receipt { page: receipt; width: 72mm !important; margin: 0 4mm !important; box-shadow: none !important; border: 0 !important; }
+  html.android .receipt { page: auto; width: auto !important; margin: 0 4vw !important; padding: 0 !important; font-size: 4.1vw !important; }
 }

@@ -14,6 +14,8 @@ export function PrintButton({ label, auto, raw, labels }: { label: string; auto:
   const [mode, setMode] = useState<Mode>("system");
   const print = (m: Mode) => { if (m === "tablet") window.location.href = `rawbt:base64,${raw}`; else window.print(); };
   useEffect(() => {
+    // Android print services choose the paper themselves: the print styles then stretch the receipt to its width.
+    if (/Android/i.test(navigator.userAgent)) document.documentElement.classList.add("android");
     let m: Mode = "system";
     try { if (localStorage.getItem(KEY) === "tablet") m = "tablet"; } catch { /* storage blocked: keep the default */ }
     setMode(m);
