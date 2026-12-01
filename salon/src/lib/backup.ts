@@ -11,7 +11,7 @@ export const BACKUP_DIR = path.resolve(process.env.BACKUP_DIR ?? path.join(homed
 // When the site is moved to another address, the previous site's backup folder: read from, never written to.
 const PREVIOUS_DIR = process.env.RESTORE_FROM_DIR ? path.resolve(process.env.RESTORE_FROM_DIR) : null;
 const KEEP = 45;
-const NAME = /^velours-\d{4}-\d{2}-\d{2}-\d{4,6}\.json\.gz$/;
+const NAME = /^velours-\d{4}-\d{2}-\d{2}-\d{4,6}(-\d+)?\.json\.gz$/;
 
 type Dump = { version: 1; takenAt: string; tables: Record<string, Record<string, unknown>[]> };
 
@@ -34,9 +34,13 @@ export async function writeBackup(): Promise<{ file: string; bytes: number }> {
   await mkdir(BACKUP_DIR, { recursive: true, mode: 0o700 });
   const data = await dumpDatabase();
   const d = new Date().toISOString();
-  const file = `velours-${d.slice(0, 10)}-${d.slice(11, 13)}${d.slice(14, 16)}${d.slice(17, 19)}.json.gz`;
-  // "wx": an existing backup is never overwritten, whatever happens.
-  await writeFile(path.join(BACKUP_DIR, file), data, { mode: 0o600, flag: "wx" });
+  const stem = `velours-${d.slice(0, 10)}-${d.slice(11, 13)}${d.slice(14, 16)}${d.slice(17, 19)}`;
+  // "wx": an existing backup is never overwritten. Two backups in the same second get different names.
+  let file = `${stem}.json.gz`;
+  for (let n = 2; ; n++) {
+    try { await writeFile(path.join(BACKUP_DIR, file), data, { mode: 0o600, flag: "wx" }); break; }
+    catch (e) { if ((e as { code?: string }).code !== "EEXIST" || n > 50) throw e; file = `${stem}-${n}.json.gz`; }
+  }
   const all = (await readdir(BACKUP_DIR)).filter((f) => NAME.test(f)).sort();
   for (const old of all.slice(0, Math.max(0, all.length - KEEP))) await unlink(path.join(BACKUP_DIR, old));
   return { file, bytes: data.length };

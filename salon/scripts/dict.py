@@ -285,6 +285,7 @@ D = {
 "Counted": ["Compté", "Посчитано"],
 "Dirhams given for one unit when a client pays cash in that currency. 0 = not accepted. Keep them a little under the bank rate.": ["Dirhams comptés pour une unité quand une cliente paie en espèces dans cette devise. 0 = non acceptée. Gardez-les un peu sous le cours de la banque.", "Сколько дирхамов засчитывается за единицу валюты при оплате наличными. 0 — не принимается. Держите чуть ниже банковского курса."],
 "Payment in foreign cash": ["Paiement en devises", "Оплата иностранной валютой"],
+"Ticket corrected": ["Ticket corrigé", "Чек исправлен"],
 "Last movements": ["Derniers mouvements", "Последние движения"], "Sale": ["Vente", "Продажа"],
 }
 used = set()

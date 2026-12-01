@@ -43,6 +43,13 @@
       "when": 1796152050288,
       "tag": "0005_foreign_cash",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1796152790270,
+      "tag": "0006_correct_first_day",
+      "breakpoints": true
     }
   ]
 }

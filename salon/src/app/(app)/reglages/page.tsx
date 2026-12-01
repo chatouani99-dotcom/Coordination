@@ -19,7 +19,7 @@ const EVENT: Record<string, string> = {
   "login.ok": "Sign-in", "login.failed": "Wrong PIN", "login.locked": "Account locked", "ticket.void": "Ticket cancelled", "ticket.discount": "Discount",
   "cash.close": "Drawer closed", "staff.update": "Account changed", "staff.create": "Account created", "service.update": "Price list changed",
   "appointment.cancelled": "Appointment cancelled", "appointment.noshow": "No-show recorded", "backup.download": "Backup downloaded",
-  "security.salon_code_changed": "Salon code changed", "security.sign_out_everyone": "Everyone signed out", "settings.update": "Settings changed", "stock.remove_demo": "Examples removed", "drawer.opened": "Drawer opened without a sale", "ticket.foreign_cash": "Payment in foreign cash", "staff.hours": "Working hours changed",
+  "security.salon_code_changed": "Salon code changed", "security.sign_out_everyone": "Everyone signed out", "settings.update": "Settings changed", "stock.remove_demo": "Examples removed", "drawer.opened": "Drawer opened without a sale", "ticket.foreign_cash": "Payment in foreign cash", "ticket.corrected": "Ticket corrected", "staff.hours": "Working hours changed",
 };
 
 export default async function Reglages() {
