@@ -143,5 +143,14 @@ export const MIGRATIONS: { tag: string; statements: string[] }[] = [
       "-- The old rows are removed only once nothing points at them any more (deleting a ticket takes its lines and payments with it).\nDELETE FROM tickets WHERE id IN (3, 4)\n  AND (SELECT n FROM (SELECT COUNT(*) AS n FROM tickets WHERE id IN (1, 2, 3, 4)) c) = 4\n  AND NOT EXISTS (SELECT 1 FROM ticket_lines WHERE ticket_id IN (3, 4))\n  AND NOT EXISTS (SELECT 1 FROM payments WHERE ticket_id IN (3, 4));",
       "-- The next ticket follows on: the counter can never go below the highest existing number + 1.\nALTER TABLE tickets AUTO_INCREMENT = 3;"
     ]
+  },
+  {
+    "tag": "0008_commission_payouts",
+    "statements": [
+      "ALTER TABLE `cash_movements` ADD `payee_id` varchar(36);",
+      "ALTER TABLE `cash_movements` ADD `pay_from` date;",
+      "ALTER TABLE `cash_movements` ADD `pay_to` date;",
+      "ALTER TABLE `cash_movements` ADD CONSTRAINT `cash_movements_payee_id_staff_id_fk` FOREIGN KEY (`payee_id`) REFERENCES `staff`(`id`) ON DELETE no action ON UPDATE no action;"
+    ]
   }
 ];

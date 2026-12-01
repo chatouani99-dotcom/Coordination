@@ -72,3 +72,30 @@ export function receiptBytes(r: ReceiptData): Uint8Array {
   cmd(0x0a, 0x0a, 0x0a, GS, 0x56, 66, 0); // feed and cut
   return Uint8Array.from(out);
 }
+
+export type PaySheetData = {
+  salon: string; name: string; period: string;
+  lines: { day: string; name: string; qty: number; amount: string }[];
+  count: number; revenue: string; pct: number; commission: string; paid?: string; remaining?: string;
+};
+
+/** A master's pay sheet on the receipt roll: every paid line, the commission, what was already handed over, two signatures. */
+export function paySheetBytes(p: PaySheetData): Uint8Array {
+  const out: number[] = [];
+  const cmd = (...b: number[]) => out.push(...b);
+  const text = (s: string) => { for (const ch of ascii(s)) out.push(ch.charCodeAt(0)); out.push(0x0a); };
+  const rule = () => text("-".repeat(WIDTH));
+  const bold = (on: boolean) => cmd(ESC, 0x45, on ? 1 : 0);
+  const big = (on: boolean) => cmd(GS, 0x21, on ? 0x11 : 0x00);
+  cmd(ESC, 0x40, ESC, 0x61, 1); bold(true); text(p.salon); big(true); text("FICHE DE PAIE"); big(false); text(p.name); bold(false); text(p.period);
+  cmd(ESC, 0x61, 0); rule();
+  for (const l of p.lines) text(row(`${l.day} ${l.qty > 1 ? `${l.qty}x ` : ""}${l.name}`, l.amount));
+  if (!p.lines.length) text("Aucune prestation payee sur la periode.");
+  rule();
+  text(row("Prestations", String(p.count))); text(row("Chiffre d'affaires MAD", p.revenue));
+  bold(true); text(row(`Commission (${p.pct}%) MAD`, p.commission)); bold(false);
+  if (p.paid !== undefined) { text(row("Deja verse MAD", p.paid)); bold(true); text(row("Reste a verser MAD", p.remaining ?? "0")); bold(false); }
+  cmd(0x0a, 0x0a, 0x0a); text(row("Signature salon", `Recu par ${p.name}`)); 
+  cmd(0x0a, 0x0a, 0x0a, GS, 0x56, 66, 0);
+  return Uint8Array.from(out);
+}

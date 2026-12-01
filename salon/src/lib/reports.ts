@@ -1,7 +1,7 @@
 import "server-only";
-import { and, asc, gte, inArray, lte } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
 import { db } from "@/db";
-import { appointments, clientPackages, clients, payments, staff, ticketLines, tickets, vouchers } from "@/db/schema";
+import { appointments, cashMovements, clientPackages, clients, payments, staff, ticketLines, tickets, vouchers } from "@/db/schema";
 import { addDays, salonDay } from "./format";
 import { isRevenue, netByLine } from "./money";
 
@@ -55,6 +55,18 @@ export async function periodReport(from: string, to: string) {
     newClients, owedVouchers: openVouchers.reduce((n, v) => n + v.balanceCents, 0), openVouchers,
     owedSessions: openPackages.reduce((n, p) => n + p.sessionsLeft * p.unitValueCents, 0), openPackages,
   };
+}
+
+/**
+ * Commission already handed to a master for a period. A payment counts when the days it was made for lie inside the period.
+ * `straddling` lists payments that cover days both inside and outside it: the sheet cannot tell how much of them
+ * belongs here, so it does not offer to pay again.
+ */
+export async function commissionPaid(staffId: string, from: string, to: string) {
+  const rows = (await db.select().from(cashMovements).where(eq(cashMovements.payeeId, staffId)).orderBy(asc(cashMovements.createdAt)))
+    .filter((m) => m.payFrom && m.payTo && m.payFrom <= to && m.payTo >= from);
+  const inside = rows.filter((m) => m.payFrom! >= from && m.payTo! <= to);
+  return { paid: inside.reduce((n, m) => n - m.amountCents, 0), payments: inside, straddling: rows.filter((m) => !inside.includes(m)) };
 }
 
 /** Named periods for the dashboard's buttons. Weeks start on Monday. */

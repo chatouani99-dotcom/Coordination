@@ -9,6 +9,7 @@ import { checkPin, createSession, currentStaff, deviceTrusted, trustDevice } fro
 import { expectedCash, openSession } from "@/lib/cash";
 import { hashPassword, newId, sha256 } from "@/lib/crypto";
 import { salonDay } from "@/lib/format";
+import { commissionPaid, periodReport } from "@/lib/reports";
 import { isAdmin } from "@/lib/policy";
 import { getSettings, saveSetting } from "@/lib/settings";
 import { allowAttempt, clearAttempts, clientIp } from "@/lib/throttle";
@@ -99,6 +100,26 @@ export async function addCashMovement(_: Result, fd: FormData): Promise<Result> 
     await db.insert(cashMovements).values({ id: newId(), sessionId: s.id, amountCents: v.direction === "out" ? -v.amount : v.amount, reason: v.reason, staffId: me.id });
     revalidatePath("/journee");
   }, "desk");
+}
+
+/** Hands a master her commission from the drawer: a cash withdrawal tied to her and to the days it pays. */
+export async function payCommission(_: Result, fd: FormData): Promise<Result> {
+  return run(async (me) => {
+    const day = z.string().regex(/^\d{4}-\d\d-\d\d$/);
+    const v = z.object({ staffId: z.string().min(1), from: day, to: day, amount: money }).parse(fields(fd));
+    if (v.amount <= 0 || v.from > v.to) refuse("Check the fields.");
+    const m = (await periodReport(v.from, v.to)).masters.find((x) => x.id === v.staffId) ?? refuse("Check the fields.");
+    const done = await commissionPaid(v.staffId, v.from, v.to);
+    if (done.straddling.length) refuse("A commission payment already covers part of this period. Choose the same dates as that payment.");
+    if (v.amount > m.commission - done.paid) refuse("This is more than the commission still owed for this period.");
+    const s = await openSession() ?? refuse("The drawer is not open.");
+    if (v.amount > (await expectedCash(s)).expected) refuse("There is not enough cash in the drawer.");
+    const d = (x: string) => x.slice(5).split("-").reverse().join("/");
+    const id = newId();
+    await db.insert(cashMovements).values({ id, sessionId: s.id, amountCents: -v.amount, reason: `Commission ${m.name} ${v.from === v.to ? d(v.from) : `${d(v.from)}-${d(v.to)}`}`, staffId: me.id, payeeId: v.staffId, payFrom: v.from, payTo: v.to });
+    await audit(db, me.id, "commission.paid", "staff", v.staffId, { amountCents: v.amount, from: v.from, to: v.to });
+    revalidatePath("/journee"); revalidatePath("/rapports");
+  }, "admin");
 }
 
 // ---------------------------------------------------------------- Admin: services, stock, team

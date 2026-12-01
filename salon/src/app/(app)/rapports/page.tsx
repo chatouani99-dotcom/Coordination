@@ -2,10 +2,16 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { isDay, mad, salonDay } from "@/lib/format";
 import { INTL, tr } from "@/lib/i18n";
-import { periodReport, presetRange } from "@/lib/reports";
+import { commissionPaid, periodReport, presetRange } from "@/lib/reports";
+import { paySheetBytes } from "@/lib/escpos";
+import { ActionForm } from "@/components/form";
+import { payCommission } from "../../actions";
+import { openSession } from "@/lib/cash";
+import { timeLabel } from "@/lib/format";
 import { PrintPage } from "./print";
 
 const PRESETS = [["today", "Today"], ["yesterday", "Yesterday"], ["week", "This week"], ["month", "This month"], ["last-month", "Last month"]] as const;
+const salonDayLabel = (d: Date) => salonDay(d).slice(5).split("-").reverse().join("/");
 const METHOD: Record<string, string> = { cash: "Cash", card: "Card", transfer: "Transfer", voucher: "Gift voucher", package: "Package", points: "Points" };
 
 export default async function Rapports({ searchParams }: { searchParams: Promise<{ p?: string; from?: string; to?: string; m?: string }> }) {
@@ -24,9 +30,19 @@ export default async function Rapports({ searchParams }: { searchParams: Promise
   if (sheet) {
     // Pay sheet: one master, one period, every paid line, ready to print and sign.
     const byDay = [...new Set(sheet.lines.map((l) => l.day))].sort();
+    const done = await commissionPaid(sheet.id, from, to);
+    const remaining = Math.max(0, sheet.commission - done.paid);
+    const drawerOpen = !!(await openSession());
+    const dm = (d: string) => d.slice(5).split("-").reverse().join("/");
+    const raw = Buffer.from(paySheetBytes({
+      salon: "VELOURS DE MOSCOU", name: sheet.name, period: `${from.split("-").reverse().join("/")} - ${to.split("-").reverse().join("/")}`,
+      lines: byDay.flatMap((d) => sheet.lines.filter((l) => l.day === d).map((l) => ({ day: dm(d), name: l.name, qty: l.qty, amount: mad(l.net) }))),
+      count: sheet.count, revenue: mad(sheet.revenue), pct: sheet.commissionPct, commission: mad(sheet.commission),
+      paid: done.paid ? mad(done.paid) : undefined, remaining: mad(remaining),
+    })).toString("base64");
     return (
       <div className="mx-auto max-w-2xl">
-        <div className="no-print mb-4 flex gap-2"><Link href={`/rapports?${qs}`} className="btn">← {t("Dashboard")}</Link><PrintPage label={t("Print")} /></div>
+        <div className="no-print mb-4 flex gap-2"><Link href={`/rapports?${qs}`} className="btn">← {t("Dashboard")}</Link><PrintPage label={t("Print")} raw={raw} failed={t("The printer did not answer. Check the USB cable, then try again.")} /></div>
         <div className="card p-6">
           <div className="font-display text-xl tracking-wide text-brand">VELOURS DE MOSCOU</div>
           <h1 className="h1 mt-2">{t("Pay sheet")} — {sheet.name}</h1>
@@ -44,7 +60,21 @@ export default async function Rapports({ searchParams }: { searchParams: Promise
             <dt>{t("Services")}</dt><dd className="text-right">{sheet.count}</dd>
             <dt>{t("Revenue")}</dt><dd className="text-right">{mad(sheet.revenue)} MAD</dd>
             <dt>{t("Commission")} ({sheet.commissionPct}%)</dt><dd className="text-right text-lg font-bold">{mad(sheet.commission)} MAD</dd>
+            {done.paid > 0 && <><dt>{t("Already paid")}</dt><dd className="text-right">{mad(done.paid)} MAD</dd>
+              <dt className="font-bold">{t("Still to pay")}</dt><dd className="text-right text-lg font-bold">{mad(remaining)} MAD</dd></>}
           </dl>
+          {done.payments.length > 0 && <ul className="num mt-2 text-[13px] text-muted">{done.payments.map((p) => <li key={p.id}>✓ {mad(-p.amountCents)} MAD — {salonDayLabel(p.createdAt)} {timeLabel(p.createdAt)} — {r.team.find((x) => x.id === p.staffId)?.name}</li>)}</ul>}
+          <div className="no-print mt-4 rounded-lg border border-line p-3">
+            {done.straddling.length > 0 ? <p className="text-sm font-semibold">{t("A commission payment already covers part of this period. Choose the same dates as that payment.")} ({done.straddling.map((p) => `${dm(p.payFrom!)}–${dm(p.payTo!)}`).join(", ")})</p>
+              : remaining <= 0 ? <p className="text-sm font-semibold text-ok">{sheet.commission > 0 ? t("Commission paid in full for this period.") : t("No commission to pay for this period.")}</p>
+              : !drawerOpen ? <p className="text-sm font-semibold">{t("Open the drawer to pay the commission from it.")}</p>
+              : <ActionForm action={payCommission} className="flex flex-wrap items-end gap-2">
+                  <input type="hidden" name="staffId" value={sheet.id} /><input type="hidden" name="from" value={from} /><input type="hidden" name="to" value={to} />
+                  <label className="text-sm">{t("Pay from the drawer (MAD)")}<input name="amount" inputMode="decimal" defaultValue={mad(remaining).replace(/\s/g, "")} key={remaining} className="input mt-1 w-32" /></label>
+                  <button className="btn btn-primary">{t("Pay the commission")}</button>
+                  <p className="basis-full text-[13px] text-muted">{t("The amount leaves the drawer count as a cash withdrawal in her name. Print the sheet after paying so she can sign it.")}</p>
+                </ActionForm>}
+          </div>
           <div className="mt-10 grid grid-cols-2 gap-8 text-sm text-muted"><div className="border-t border-line pt-1">{t("Salon signature")}</div><div className="border-t border-line pt-1">{t("Received by")} {sheet.name}</div></div>
         </div>
       </div>

@@ -109,6 +109,10 @@ export const cashMovements = mysqlTable("cash_movements", {
   amountCents: int("amount_cents").notNull(),
   reason: varchar("reason", { length: 200 }).notNull(),
   staffId: id("staff_id").notNull().references(() => staff.id),
+  // A commission handed to a master from the drawer: who received it, and for which days of work.
+  payeeId: id("payee_id").references(() => staff.id),
+  payFrom: date("pay_from", { mode: "string" }),
+  payTo: date("pay_to", { mode: "string" }),
   createdAt: now(),
 });
 
