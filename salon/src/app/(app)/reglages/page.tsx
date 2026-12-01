@@ -126,11 +126,12 @@ export default async function Reglages() {
       </div>
       <section className="card mt-4 p-4">
         <h2 className="eyebrow mb-2">{t("Receipt printer and cash drawer (tablet)")}</h2>
-        <PrinterTools test={b64(testBytes(s.salon.name))} drawer={b64(drawerBytes())} onDrawer={noteDrawerOpened} labels={{ test: t("Print a test ticket"), drawer: t("Open the cash drawer") }} />
+        <PrinterTools test={b64(testBytes(s.salon.name))} drawer={b64(drawerBytes())} onDrawer={noteDrawerOpened} labels={{ test: t("Print a test ticket"), drawer: t("Open the cash drawer"), usb: t("Print by USB cable, without an app"), usbOn: t("USB printing is on for this device: receipts and the drawer now go straight to the printer."), usbOff: t("Go back to the RawBT app"), failed: t("The printer did not answer. Check the USB cable, then try again.") }} />
         <ol className="mt-3 list-decimal space-y-1 pl-5 text-[13px] text-muted">
           <li>{t("Install the RawBT app on the tablet and connect the printer in it (USB cable with an OTG adapter, Bluetooth or Wi-Fi).")}</li>
           <li>{t("Press “Print a test ticket”. If the tablet asks which app to use, choose RawBT and “always”.")}</li>
           <li>{t("The drawer opens only if its cable is plugged into the back of the printer. Its key locks it or opens it by hand.")}</li>
+          <li>{t("Without RawBT: plug the printer into the tablet with a USB cable (OTG adapter), open this page in Chrome and press “Print by USB cable, without an app”. Choose the printer in the list and allow it.")}</li>
           <li>{t("Then, on any receipt, choose the tablet printing mode once: receipts print by themselves after each payment.")}</li>
         </ol>
       </section>

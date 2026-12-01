@@ -53,7 +53,7 @@ export default async function Receipt({ params, searchParams }: { params: Promis
     <div className="mx-auto flex max-w-md flex-col items-center gap-4">
       <div className="no-print flex w-full flex-wrap gap-2">
         <PrintButton label={t("Print")} auto={wantsPrint} raw={raw}
-          labels={{ system: t("Printing: this device's print window"), tablet: t("Printing: receipt printer from a tablet"), hint: t("On an Android tablet, install the RawBT app, connect the receipt printer in it, then choose the tablet mode here. This device remembers the choice.") }} />
+          labels={{ system: t("Printing: this device's print window"), tablet: t("Printing: receipt printer from a tablet"), usb: t("Printing: USB cable, without an app"), needTap: t("Press Print once to connect the USB printer."), failed: t("The printer did not answer. Check the USB cable, then try again."), hint: t("On an Android tablet, install the RawBT app, connect the receipt printer in it, then choose the tablet mode here. This device remembers the choice.") }} />
         <Link href="/caisse" className="btn btn-primary flex-1">{t("New ticket")}</Link>
         <Link href="/journee" className="btn">{t("Day report")}</Link>
       </div>
