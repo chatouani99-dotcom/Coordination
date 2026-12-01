@@ -50,6 +50,13 @@
       "when": 1796152790270,
       "tag": "0006_correct_first_day",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "5",
+      "when": 1796153174915,
+      "tag": "0007_renumber_first_tickets",
+      "breakpoints": true
     }
   ]
 }
