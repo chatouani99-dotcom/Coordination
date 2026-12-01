@@ -56,5 +56,37 @@ export const MIGRATIONS: { tag: string; statements: string[] }[] = [
       "DELETE FROM audit_log;",
       "ALTER TABLE tickets AUTO_INCREMENT = 1;"
     ]
+  },
+  {
+    "tag": "0002_growth",
+    "statements": [
+      "CREATE TABLE `client_packages` (\n\t`id` varchar(36) NOT NULL,\n\t`client_id` varchar(36) NOT NULL,\n\t`package_id` varchar(36),\n\t`name` varchar(120) NOT NULL,\n\t`service_id` varchar(36) NOT NULL,\n\t`sessions_total` int NOT NULL,\n\t`sessions_left` int NOT NULL,\n\t`unit_value_cents` int NOT NULL,\n\t`sold_ticket_id` int,\n\t`expires_on` date,\n\t`created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,\n\tCONSTRAINT `client_packages_id` PRIMARY KEY(`id`)\n);",
+      "CREATE TABLE `loyalty_moves` (\n\t`id` varchar(36) NOT NULL,\n\t`client_id` varchar(36) NOT NULL,\n\t`delta` int NOT NULL,\n\t`ticket_id` int,\n\t`reason` varchar(40) NOT NULL,\n\t`created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,\n\tCONSTRAINT `loyalty_moves_id` PRIMARY KEY(`id`)\n);",
+      "CREATE TABLE `packages` (\n\t`id` varchar(36) NOT NULL,\n\t`name` varchar(120) NOT NULL,\n\t`service_id` varchar(36) NOT NULL,\n\t`sessions` int NOT NULL,\n\t`price_cents` int NOT NULL,\n\t`valid_days` int NOT NULL DEFAULT 180,\n\t`active` boolean NOT NULL DEFAULT true,\n\t`created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,\n\tCONSTRAINT `packages_id` PRIMARY KEY(`id`)\n);",
+      "CREATE TABLE `settings` (\n\t`key` varchar(60) NOT NULL,\n\t`value` json NOT NULL,\n\t`updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,\n\tCONSTRAINT `settings_key` PRIMARY KEY(`key`)\n);",
+      "CREATE TABLE `staff_breaks` (\n\t`id` varchar(36) NOT NULL,\n\t`staff_id` varchar(36) NOT NULL,\n\t`weekday` int,\n\t`day` date,\n\t`start_min` int NOT NULL,\n\t`end_min` int NOT NULL,\n\t`label` varchar(80),\n\tCONSTRAINT `staff_breaks_id` PRIMARY KEY(`id`)\n);",
+      "CREATE TABLE `staff_hours` (\n\t`id` varchar(36) NOT NULL,\n\t`staff_id` varchar(36) NOT NULL,\n\t`weekday` int NOT NULL,\n\t`start_min` int NOT NULL,\n\t`end_min` int NOT NULL,\n\tCONSTRAINT `staff_hours_id` PRIMARY KEY(`id`)\n);",
+      "CREATE TABLE `throttle` (\n\t`key` varchar(120) NOT NULL,\n\t`count` int NOT NULL DEFAULT 0,\n\t`window_start` datetime NOT NULL,\n\t`locked_until` datetime,\n\tCONSTRAINT `throttle_key` PRIMARY KEY(`key`)\n);",
+      "CREATE TABLE `vouchers` (\n\t`id` varchar(36) NOT NULL,\n\t`code` varchar(16) NOT NULL,\n\t`initial_cents` int NOT NULL,\n\t`balance_cents` int NOT NULL,\n\t`sold_ticket_id` int,\n\t`note` varchar(120),\n\t`expires_on` date,\n\t`created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,\n\tCONSTRAINT `vouchers_id` PRIMARY KEY(`id`),\n\tCONSTRAINT `vouchers_code_unique` UNIQUE(`code`)\n);",
+      "ALTER TABLE `appointments` MODIFY COLUMN `status` enum('booked','arrived','done','noshow','cancelled','pending') NOT NULL DEFAULT 'booked';",
+      "ALTER TABLE `appointments` MODIFY COLUMN `created_by` varchar(36);",
+      "ALTER TABLE `payments` MODIFY COLUMN `method` enum('cash','card','transfer','voucher','package','points') NOT NULL;",
+      "ALTER TABLE `ticket_lines` MODIFY COLUMN `kind` enum('service','product','voucher','package') NOT NULL;",
+      "ALTER TABLE `appointments` ADD `source` enum('desk','online') DEFAULT 'desk' NOT NULL;",
+      "ALTER TABLE `appointments` ADD `reminded_at` datetime;",
+      "ALTER TABLE `clients` ADD `points` int DEFAULT 0 NOT NULL;",
+      "ALTER TABLE `payments` ADD `voucher_id` varchar(36);",
+      "ALTER TABLE `ticket_lines` ADD `client_package_id` varchar(36);",
+      "ALTER TABLE `tickets` ADD `points_earned` int DEFAULT 0 NOT NULL;",
+      "ALTER TABLE `client_packages` ADD CONSTRAINT `client_packages_client_id_clients_id_fk` FOREIGN KEY (`client_id`) REFERENCES `clients`(`id`) ON DELETE cascade ON UPDATE no action;",
+      "ALTER TABLE `loyalty_moves` ADD CONSTRAINT `loyalty_moves_client_id_clients_id_fk` FOREIGN KEY (`client_id`) REFERENCES `clients`(`id`) ON DELETE cascade ON UPDATE no action;",
+      "ALTER TABLE `packages` ADD CONSTRAINT `packages_service_id_services_id_fk` FOREIGN KEY (`service_id`) REFERENCES `services`(`id`) ON DELETE no action ON UPDATE no action;",
+      "ALTER TABLE `staff_breaks` ADD CONSTRAINT `staff_breaks_staff_id_staff_id_fk` FOREIGN KEY (`staff_id`) REFERENCES `staff`(`id`) ON DELETE cascade ON UPDATE no action;",
+      "ALTER TABLE `staff_hours` ADD CONSTRAINT `staff_hours_staff_id_staff_id_fk` FOREIGN KEY (`staff_id`) REFERENCES `staff`(`id`) ON DELETE cascade ON UPDATE no action;",
+      "CREATE INDEX `cp_client` ON `client_packages` (`client_id`);",
+      "CREATE INDEX `loyalty_client` ON `loyalty_moves` (`client_id`);",
+      "CREATE INDEX `breaks_staff` ON `staff_breaks` (`staff_id`);",
+      "CREATE INDEX `hours_staff` ON `staff_hours` (`staff_id`);"
+    ]
   }
 ];

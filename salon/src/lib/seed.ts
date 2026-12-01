@@ -50,7 +50,9 @@ export async function seedInitial(): Promise<{ created: boolean; pins: Record<st
   const pins: Record<string, string> = {};
   const ownerId = newId();
   for (const [i, t] of TEAM.entries()) {
-    const pin = String(randomInt(0, 10000)).padStart(4, "0");
+    // Admin accounts get a 6-digit PIN, the others 4.
+    const digits = t.role === "owner" || t.role === "manager" ? 6 : 4;
+    const pin = String(randomInt(0, 10 ** digits)).padStart(digits, "0");
     pins[t.name] = pin;
     await db.insert(staff).values({ id: i === 0 ? ownerId : newId(), ...t, pinHash: await hashPassword(pin) });
   }

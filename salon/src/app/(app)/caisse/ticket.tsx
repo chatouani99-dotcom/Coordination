@@ -1,7 +1,8 @@
 "use client";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import type { PayMethod } from "@/db/schema";
+import type { MONEY_METHODS } from "@/db/schema";
+type PayMethod = (typeof MONEY_METHODS)[number];
 import { mad, parseMad } from "@/lib/format";
 import { ACCEPTED_METHODS, CASHIER_DISCOUNT_PCT } from "@/lib/policy";
 import { createTicket } from "../../actions";

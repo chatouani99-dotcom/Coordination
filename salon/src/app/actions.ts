@@ -4,12 +4,14 @@ import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import {
-  appointments, auditLog, cashMovements, cashSessions, clients, payments, products, services, staff, stockMovements,
+  appointments, auditLog, sessions, cashMovements, cashSessions, clients, payments, products, services, staff, stockMovements,
   ticketLines, tickets, APPT_STATUS, LOCALES, MOVE_REASONS, ROLES, type ApptItem,
 } from "@/db/schema";
 import { checkPin, createSession, currentStaff, deviceTrusted, trustDevice, type Me } from "@/lib/auth";
 import { expectedCash, openSession } from "@/lib/cash";
-import { hashPassword, newId } from "@/lib/crypto";
+import { hashPassword, newId, sha256 } from "@/lib/crypto";
+import { allowAttempt, clearAttempts, clientIp } from "@/lib/throttle";
+import { getSettings, saveSetting } from "@/lib/settings";
 import { CLOSE_MIN, isDay, OPEN_MIN, parseMad, salonDay } from "@/lib/format";
 import { ACCEPTED_METHODS, discountNeedsApproval, isAdmin, isDesk, overlaps } from "@/lib/policy";
 
@@ -38,14 +40,22 @@ const flag = z.string().optional().transform((v) => v === "on" || v === "1");
 
 // ---------------------------------------------------------------- Sign-in
 export async function enterSalonCode(_: Result, fd: FormData): Promise<Result> {
+  // Ten guesses per quarter of an hour from one address, then half an hour of silence.
+  const key = `code:${await clientIp()}`;
+  if (!(await allowAttempt(key, 10, 900, 1800))) return { error: "Too many attempts. Try again later." };
   if (!(await trustDevice(String(fd.get("code") ?? "")))) return { error: "Wrong code." };
+  await clearAttempts(key);
   return { ok: true };
 }
 export async function login(staffId: string, pin: string): Promise<Result> {
   if (!(await deviceTrusted())) return { error: "Not allowed." };
+  // Besides the per-account lock: one address cannot keep trying account after account.
+  if (!(await allowAttempt(`pin:${await clientIp()}`, 40, 900, 1800))) return { error: "Too many attempts. Try again later." };
   const r = await checkPin(staffId, pin);
+  if (r !== "ok") await audit(db, staffId, r === "locked" ? "login.locked" : "login.failed", "staff", staffId);
   if (r === "locked") return { error: "Too many attempts. Wait 5 minutes." };
   if (r === "bad") return { error: "Wrong PIN." };
+  await audit(db, staffId, "login.ok", "staff", staffId);
   await createSession(staffId);
   // No redirect from here: the browser moves on by itself. A redirect issued by an action makes the server
   // fetch the next page from itself, which the hosting does not allow, and the screen would stay frozen.
@@ -349,6 +359,8 @@ export async function saveStaff(_: Result, fd: FormData): Promise<Result> {
       color: z.string().regex(/^#[0-9a-fA-F]{6}$/), commissionPct: z.coerce.number().int().min(0).max(100),
       pin: z.string().trim().regex(/^(\d{4,8})?$/), active: flag,
     }).parse(fields(fd));
+    // An admin PIN opens prices, cancellations and the team: it must be longer than a caisse or master PIN.
+    if (v.pin && isAdmin(v.role) && v.pin.length < 6) refuse("An admin PIN needs at least 6 digits.");
     const row = { name: v.name, role: v.role, locale: v.locale, color: v.color, commissionPct: v.commissionPct };
     const pinHash = v.pin ? await hashPassword(v.pin) : undefined;
     if (v.id) {
@@ -367,5 +379,25 @@ export async function saveStaff(_: Result, fd: FormData): Promise<Result> {
       await audit(db, me.id, "staff.create", "staff", id, row);
     }
     revalidatePath("/equipe");
+  }, "admin");
+}
+
+// ---------------------------------------------------------------- Security (owner)
+export async function changeSalonCode(_: Result, fd: FormData): Promise<Result> {
+  return run(async (me) => {
+    if (me.role !== "owner") refuse("Only the owner can do this.");
+    const v = z.object({ code: z.string().trim().min(8).max(60) }).parse(fields(fd));
+    const s = await getSettings();
+    await saveSetting("security", { ...s.security, salonCodeHash: sha256(v.code) });
+    await audit(db, me.id, "security.salon_code_changed", "settings", "security");
+    revalidatePath("/reglages");
+  }, "admin");
+}
+/** Ends every session, including the caller's: everyone types their PIN again. */
+export async function signOutEveryone(_: Result): Promise<Result> {
+  return run(async (me) => {
+    if (me.role !== "owner") refuse("Only the owner can do this.");
+    await db.delete(sessions);
+    await audit(db, me.id, "security.sign_out_everyone", "settings", "security");
   }, "admin");
 }

@@ -18,7 +18,7 @@ type Draft = { id?: string; masterId: string; startMin: number; durationMin: num
 
 const ROW = 46; // px per 30 minutes: tall enough for a finger
 const px = (min: number) => (min / SLOT_MIN) * ROW;
-const STATUS_LABEL: Record<ApptStatus, string> = { booked: "Booked", arrived: "Arrived", done: "Finished", noshow: "No-show", cancelled: "Cancelled" };
+const STATUS_LABEL: Record<ApptStatus, string> = { booked: "Booked", arrived: "Arrived", done: "Finished", noshow: "No-show", cancelled: "Cancelled", pending: "To confirm" };
 
 export function AgendaGrid({ day, nowMin, masters, appts, services, clients, desk }: {
   day: string; nowMin: number | null; masters: Master[]; appts: Appt[]; services: Svc[]; clients: { name: string; phone: string | null }[]; desk: boolean;

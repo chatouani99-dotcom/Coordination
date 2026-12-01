@@ -6,8 +6,12 @@ const now = () => datetime("created_at").notNull().default(sql`CURRENT_TIMESTAMP
 
 export const ROLES = ["owner", "manager", "cashier", "master"] as const;
 export const LOCALES = ["fr", "en", "ru"] as const;
-export const APPT_STATUS = ["booked", "arrived", "done", "noshow", "cancelled"] as const;
-export const PAY_METHODS = ["cash", "card", "transfer"] as const;
+export const APPT_STATUS = ["booked", "arrived", "done", "noshow", "cancelled", "pending"] as const;
+export const PAY_METHODS = ["cash", "card", "transfer", "voucher", "package", "points"] as const;
+/** Money actually received at the desk; the others spend something the client already paid for or earned. */
+export const MONEY_METHODS = ["cash", "card", "transfer"] as const;
+export const LINE_KINDS = ["service", "product", "voucher", "package"] as const;
+export type LineKind = (typeof LINE_KINDS)[number];
 export const MOVE_REASONS = ["sale", "receive", "adjust", "use", "void"] as const;
 export type Role = (typeof ROLES)[number];
 export type Locale = (typeof LOCALES)[number];
@@ -55,6 +59,8 @@ export const clients = mysqlTable("clients", {
   name: varchar("name", { length: 120 }).notNull(),
   phone: varchar("phone", { length: 40 }),
   notes: text("notes"),
+  // Loyalty balance; every change is also written to loyalty_moves.
+  points: int("points").notNull().default(0),
   createdAt: now(),
 }, (t) => [index("clients_phone").on(t.phone)]);
 
@@ -72,7 +78,10 @@ export const appointments = mysqlTable("appointments", {
   status: mysqlEnum("status", APPT_STATUS).notNull().default("booked"),
   note: varchar("note", { length: 500 }),
   ticketId: int("ticket_id"),
-  createdBy: id("created_by").notNull().references(() => staff.id),
+  // "online": booked by the client herself on the public page. Online bookings have no staff author.
+  source: mysqlEnum("source", ["desk", "online"]).notNull().default("desk"),
+  remindedAt: datetime("reminded_at"),
+  createdBy: id("created_by").references(() => staff.id),
   createdAt: now(),
 }, (t) => [index("appt_day").on(t.day, t.masterId)]);
 
@@ -114,18 +123,21 @@ export const tickets = mysqlTable("tickets", {
   discountApprovedBy: id("discount_approved_by").references(() => staff.id),
   appointmentId: id("appointment_id"),
   cashSessionId: id("cash_session_id").references(() => cashSessions.id),
+  pointsEarned: int("points_earned").notNull().default(0),
   createdAt: now(),
 }, (t) => [index("tickets_day").on(t.day)]);
 
 export const ticketLines = mysqlTable("ticket_lines", {
   id: id().primaryKey(),
   ticketId: int("ticket_id").notNull().references(() => tickets.id, { onDelete: "cascade" }),
-  kind: mysqlEnum("kind", ["service", "product"]).notNull(),
+  kind: mysqlEnum("kind", LINE_KINDS).notNull(),
   refId: id("ref_id").notNull(),
   name: varchar("name", { length: 160 }).notNull(),
   qty: int("qty").notNull().default(1),
   unitCents: int("unit_cents").notNull(),
   masterId: id("master_id").references(() => staff.id),
+  // Set when the service is taken from a prepaid package: the line is then paid by "package".
+  clientPackageId: id("client_package_id"),
 }, (t) => [index("lines_ticket").on(t.ticketId)]);
 
 export const payments = mysqlTable("payments", {
@@ -133,6 +145,7 @@ export const payments = mysqlTable("payments", {
   ticketId: int("ticket_id").notNull().references(() => tickets.id, { onDelete: "cascade" }),
   method: mysqlEnum("method", PAY_METHODS).notNull(),
   amountCents: int("amount_cents").notNull(),
+  voucherId: id("voucher_id"),
 }, (t) => [index("pay_ticket").on(t.ticketId)]);
 
 export const products = mysqlTable("products", {
@@ -169,3 +182,87 @@ export const auditLog = mysqlTable("audit_log", {
   data: json("data"),
   createdAt: now(),
 });
+
+// ---------------------------------------------------------------- Settings, schedules, prepaid, loyalty
+/** Everything the owners can change without a developer; defaults live in lib/settings.ts. */
+export const settings = mysqlTable("settings", {
+  key: varchar("key", { length: 60 }).primaryKey(),
+  value: json("value").notNull(),
+  updatedAt: datetime("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+/** Attempt counters for sign-in and public forms, keyed by purpose and address. */
+export const throttle = mysqlTable("throttle", {
+  key: varchar("key", { length: 120 }).primaryKey(),
+  count: int("count").notNull().default(0),
+  windowStart: datetime("window_start").notNull(),
+  lockedUntil: datetime("locked_until"),
+});
+
+/** A master's working hours for one weekday (0 = Sunday). No row for a weekday means a day off. */
+export const staffHours = mysqlTable("staff_hours", {
+  id: id().primaryKey(),
+  staffId: id("staff_id").notNull().references(() => staff.id, { onDelete: "cascade" }),
+  weekday: int("weekday").notNull(),
+  startMin: int("start_min").notNull(),
+  endMin: int("end_min").notNull(),
+}, (t) => [index("hours_staff").on(t.staffId)]);
+
+/** Time a master cannot be booked: a weekly break (weekday set) or a one-off absence (day set). */
+export const staffBreaks = mysqlTable("staff_breaks", {
+  id: id().primaryKey(),
+  staffId: id("staff_id").notNull().references(() => staff.id, { onDelete: "cascade" }),
+  weekday: int("weekday"),
+  day: date("day", { mode: "string" }),
+  startMin: int("start_min").notNull(),
+  endMin: int("end_min").notNull(),
+  label: varchar("label", { length: 80 }),
+}, (t) => [index("breaks_staff").on(t.staffId)]);
+
+export const vouchers = mysqlTable("vouchers", {
+  id: id().primaryKey(),
+  code: varchar("code", { length: 16 }).notNull().unique(),
+  initialCents: int("initial_cents").notNull(),
+  balanceCents: int("balance_cents").notNull(),
+  soldTicketId: int("sold_ticket_id"),
+  note: varchar("note", { length: 120 }),
+  expiresOn: date("expires_on", { mode: "string" }),
+  createdAt: now(),
+});
+
+/** A prepaid package on the price list, e.g. "5 refills S". */
+export const packages = mysqlTable("packages", {
+  id: id().primaryKey(),
+  name: varchar("name", { length: 120 }).notNull(),
+  serviceId: id("service_id").notNull().references(() => services.id),
+  sessions: int("sessions").notNull(),
+  priceCents: int("price_cents").notNull(),
+  validDays: int("valid_days").notNull().default(180),
+  active: boolean("active").notNull().default(true),
+  createdAt: now(),
+});
+
+/** A package a client bought, with the sessions she has left. */
+export const clientPackages = mysqlTable("client_packages", {
+  id: id().primaryKey(),
+  clientId: id("client_id").notNull().references(() => clients.id, { onDelete: "cascade" }),
+  packageId: id("package_id"),
+  name: varchar("name", { length: 120 }).notNull(),
+  serviceId: id("service_id").notNull(),
+  sessionsTotal: int("sessions_total").notNull(),
+  sessionsLeft: int("sessions_left").notNull(),
+  // What one session is worth (price / sessions): credited to the master when the session is used.
+  unitValueCents: int("unit_value_cents").notNull(),
+  soldTicketId: int("sold_ticket_id"),
+  expiresOn: date("expires_on", { mode: "string" }),
+  createdAt: now(),
+}, (t) => [index("cp_client").on(t.clientId)]);
+
+export const loyaltyMoves = mysqlTable("loyalty_moves", {
+  id: id().primaryKey(),
+  clientId: id("client_id").notNull().references(() => clients.id, { onDelete: "cascade" }),
+  delta: int("delta").notNull(),
+  ticketId: int("ticket_id"),
+  reason: varchar("reason", { length: 40 }).notNull(),
+  createdAt: now(),
+}, (t) => [index("loyalty_client").on(t.clientId)]);

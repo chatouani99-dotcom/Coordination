@@ -7,6 +7,7 @@ import { db } from "@/db";
 import { sessions, staff, type Locale, type Role } from "@/db/schema";
 import { newToken, sha256, verifyPassword } from "./crypto";
 import { isAdmin, isDesk } from "./policy";
+import { getSettings } from "./settings";
 
 const COOKIE = "vdm_session";
 const DEVICE = "vdm_device";
@@ -18,16 +19,25 @@ export type Me = { id: string; name: string; role: Role; locale: Locale; color: 
 
 const cookieOpts = { httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", path: "/" };
 
-/** The salon code is typed once per device; without it the login screen does not even list the team. */
-const deviceMark = () => sha256(`device:${process.env.SALON_CODE ?? ""}`);
+/**
+ * The salon code is typed once per device; without it the login screen does not even list the team.
+ * The owner can replace it in Settings: every device then has to type the new one.
+ */
+async function salonCodeHash(): Promise<string | null> {
+  const stored = (await getSettings()).security.salonCodeHash;
+  if (stored) return stored;
+  return process.env.SALON_CODE ? sha256(process.env.SALON_CODE) : null;
+}
+const deviceMark = (codeHash: string) => sha256(`device:${codeHash}`);
 export async function deviceTrusted(): Promise<boolean> {
-  if (!process.env.SALON_CODE) return process.env.NODE_ENV !== "production";
-  return (await cookies()).get(DEVICE)?.value === deviceMark();
+  const hash = await salonCodeHash();
+  if (!hash) return process.env.NODE_ENV !== "production";
+  return (await cookies()).get(DEVICE)?.value === deviceMark(hash);
 }
 export async function trustDevice(code: string): Promise<boolean> {
-  const expected = process.env.SALON_CODE;
-  if (!expected || sha256(code.trim()) !== sha256(expected)) return false;
-  (await cookies()).set(DEVICE, deviceMark(), { ...cookieOpts, maxAge: 365 * 86400 });
+  const hash = await salonCodeHash();
+  if (!hash || sha256(code.trim()) !== hash) return false;
+  (await cookies()).set(DEVICE, deviceMark(hash), { ...cookieOpts, maxAge: 365 * 86400 });
   return true;
 }
 

@@ -16,7 +16,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ...(desk ? [{ href: "/caisse", label: t("Caisse") }, { href: "/clients", label: t("Clients") }] : []),
     { href: "/journee", label: desk ? t("Day report") : t("My earnings") },
     ...(desk ? [{ href: "/stock", label: t("Stock") }] : []),
-    ...(admin ? [{ href: "/services", label: t("Services") }, { href: "/equipe", label: t("Team") }] : []),
+    ...(admin ? [{ href: "/services", label: t("Services") }, { href: "/equipe", label: t("Team") }, { href: "/reglages", label: t("Settings") }] : []),
   ];
   return (
     <LocaleProvider locale={me.locale}>
