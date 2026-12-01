@@ -33,3 +33,16 @@ export function netByLine(tickets: TicketLike[], lines: LineLike[]): Map<string,
 export function pointsFor(earningCents: number, pointsPer10Mad: number): number {
   return Math.max(0, Math.floor((earningCents / 1000) * pointsPer10Mad));
 }
+
+export const CURRENCY_SIGN: Record<string, string> = { EUR: "€", USD: "$", GBP: "£" };
+/**
+ * A client pays cash in a foreign currency. `foreignCents` is what she hands over, `rateCents` the salon's rate
+ * (dirham centimes for one unit), `dueCents` the cash still to pay on the ticket.
+ * The notes are worth `value` dirhams; they cover `covers` of the ticket; `change` goes back in dirhams;
+ * `stillDue` is what remains to be paid in dirhams when the notes are not enough.
+ */
+export function foreignTender(foreignCents: number, rateCents: number, dueCents: number) {
+  const value = Math.round((foreignCents * rateCents) / 100);
+  const covers = Math.min(value, dueCents);
+  return { value, covers, change: value - covers, stillDue: dueCents - covers };
+}

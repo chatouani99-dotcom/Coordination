@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { netByLine, pointsFor } from "./money";
+import { foreignTender, netByLine, pointsFor } from "./money";
 
 const line = (id: string, kind: string, qty: number, unitCents: number, clientPackageId: string | null = null) => ({ id, ticketId: 1, kind, qty, unitCents, clientPackageId });
 
@@ -19,4 +19,12 @@ test("points", () => {
   expect(pointsFor(40900, 1)).toBe(40);
   expect(pointsFor(40000, 2)).toBe(80);
   expect(pointsFor(-500, 1)).toBe(0);
+});
+
+test("foreign cash: value, change in dirhams, and what is left to pay", () => {
+  // 100 € at 10,70 on a 700 MAD ticket: worth 1 070, covers the ticket, 370 back.
+  expect(foreignTender(10000, 1070, 70000)).toEqual({ value: 107000, covers: 70000, change: 37000, stillDue: 0 });
+  // 50 € on the same ticket: worth 535, 165 still to pay in dirhams, no change.
+  expect(foreignTender(5000, 1070, 70000)).toEqual({ value: 53500, covers: 53500, change: 0, stillDue: 16500 });
+  expect(foreignTender(2050, 975, 19988)).toEqual({ value: 19988, covers: 19988, change: 0, stillDue: 0 });
 });

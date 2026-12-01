@@ -18,11 +18,12 @@ export async function GET(req: Request) {
   const r = await periodReport(from, to);
   const name = (id: string | null) => r.team.find((s) => s.id === id)?.name ?? "";
   const by = (ticketId: number, method: string) => m(r.pays.filter((p) => p.ticketId === ticketId && p.method === method).reduce((n, p) => n + p.amountCents, 0));
+  const fx = (ticketId: number) => { const p = r.pays.find((x) => x.ticketId === ticketId && x.currency); return p ? [p.currency!, m(p.foreignCents ?? 0), m(p.rateCents ?? 0), m(p.changeCents ?? 0)] : ["", null, null, null]; };
   const file = workbook([
-    { name: "Tickets", widths: [8, 12, 8, 24, 14, 12, 10, 12, 10, 10, 10, 12, 10, 10, 10, 28],
-      header: ["N°", "Date", "Heure", "Cliente", "Caisse", "Sous-total", "Remise", "Total", "Espèces", "Carte", "Virement", "Bon cadeau", "Forfait", "Points", "Statut", "Motif d'annulation"],
+    { name: "Tickets", widths: [8, 12, 8, 24, 14, 12, 10, 12, 10, 10, 10, 12, 10, 10, 10, 28, 12, 14, 8, 12],
+      header: ["N°", "Date", "Heure", "Cliente", "Caisse", "Sous-total", "Remise", "Total", "Espèces", "Carte", "Virement", "Bon cadeau", "Forfait", "Points", "Statut", "Motif d'annulation", "Devise reçue", "Montant en devise", "Taux", "Rendu (MAD)"],
       rows: r.tickets.map((t) => [t.id, t.day, timeLabel(t.createdAt), t.clientName ?? "", name(t.cashierId), m(t.subtotalCents), m(t.discountCents), m(t.totalCents),
-        by(t.id, "cash"), by(t.id, "card"), by(t.id, "transfer"), by(t.id, "voucher"), by(t.id, "package"), by(t.id, "points"), t.status === "paid" ? "Payé" : "Annulé", t.voidReason ?? ""]) },
+        by(t.id, "cash"), by(t.id, "card"), by(t.id, "transfer"), by(t.id, "voucher"), by(t.id, "package"), by(t.id, "points"), t.status === "paid" ? "Payé" : "Annulé", t.voidReason ?? "", ...fx(t.id)]) },
     { name: "Lignes", widths: [8, 12, 12, 36, 6, 12, 12, 14],
       header: ["Ticket", "Date", "Type", "Désignation", "Qté", "Prix unitaire", "Net après remise", "Prestataire"],
       rows: r.lines.map((l) => [l.ticketId, l.day, KIND[l.kind] ?? l.kind, l.name, l.qty, m(l.unitCents), m(l.net), name(l.masterId)]) },

@@ -47,7 +47,9 @@ export async function saveRules(_: Result, fd: FormData): Promise<Result> {
     const v = z.object({
       discountLimitPct: int(0, 100), loyaltyEnabled: flag, pointsPer10Mad: int(1, 100), pointValue: money, minRedeem: int(0, 100000),
       bookingEnabled: flag, leadMinutes: int(0, 10080), daysAhead: int(1, 180), needsConfirmation: flag,
+      rateEUR: money, rateUSD: money, rateGBP: money,
     }).parse(f);
+    await saveSetting("currencies", { EUR: v.rateEUR, USD: v.rateUSD, GBP: v.rateGBP });
     await saveSetting("payments", { methods });
     await saveSetting("discountLimitPct", v.discountLimitPct);
     await saveSetting("loyalty", { enabled: v.loyaltyEnabled, pointsPer10Mad: v.pointsPer10Mad, pointValueCents: v.pointValue, minRedeem: v.minRedeem });

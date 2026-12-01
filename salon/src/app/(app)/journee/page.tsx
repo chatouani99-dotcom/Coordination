@@ -7,7 +7,8 @@ import { expectedCash, openSession } from "@/lib/cash";
 import { addDays, dayLabel, isDay, mad, salonDay, timeLabel } from "@/lib/format";
 import { INTL, tr } from "@/lib/i18n";
 import { isAdmin, isDesk } from "@/lib/policy";
-import { isRevenue, netByLine } from "@/lib/money";
+import { Fragment } from "react";
+import { CURRENCY_SIGN, isRevenue, netByLine } from "@/lib/money";
 import { getSettings } from "@/lib/settings";
 import { ActionForm } from "@/components/form";
 import { addCashMovement, closeCash, openCash } from "../../actions";
@@ -120,6 +121,7 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
                 <dt className="text-muted">{t("Cash sales")}</dt><dd className="text-right">{mad(live.cashSales)}</dd>
                 <dt className="text-muted">{t("Money in / out")}</dt><dd className="text-right">{mad(live.movements)}</dd>
                 <dt className="font-bold">{t("Should be in the drawer")}</dt><dd className="text-right text-base font-bold">{mad(live.expected)} MAD</dd>
+                {Object.entries(live.foreign).map(([c, n]) => <Fragment key={c}><dt className="font-bold">{t("and in {currency}", { currency: c })}</dt><dd className="text-right text-base font-bold">{mad(n)} {CURRENCY_SIGN[c]}</dd></Fragment>)}
               </dl>
               {moves.length > 0 && <ul className="mt-2 divide-y divide-line border-t border-line text-[13px]">{moves.map((m) => <li key={m.id} className="flex justify-between gap-2 py-1"><span>{m.reason} · {name(m.staffId)}</span><span className="num">{mad(m.amountCents)}</span></li>)}</ul>}
               <ActionForm action={addCashMovement} resetOnOk className="mt-3 flex flex-wrap gap-2 border-t border-line pt-3">
@@ -129,7 +131,8 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
                 <button className="btn">{t("Record")}</button>
               </ActionForm>
               <ActionForm action={closeCash} className="mt-3 flex flex-wrap gap-2 border-t border-line pt-3">
-                <input name="counted" required inputMode="decimal" aria-label={t("Cash counted")} placeholder={t("Cash counted")} className="field num !w-36" />
+                <input name="counted" required inputMode="decimal" aria-label={t("Cash counted")} placeholder={`${t("Cash counted")} (MAD)`} className="field num !w-40" />
+                {Object.keys(live.foreign).map((c) => <input key={c} name={`counted_${c}`} required inputMode="decimal" aria-label={`${t("Cash counted")} ${c}`} placeholder={`${t("Counted")} ${CURRENCY_SIGN[c]}`} className="field num !w-32" />)}
                 <input name="note" aria-label={t("Note")} placeholder={t("Note")} className="field min-w-32 flex-1" />
                 <button className="btn btn-primary">{t("Close the drawer")}</button>
               </ActionForm>
@@ -146,6 +149,10 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
               <div key={s.id} className="num mt-3 rounded-lg bg-sunk px-3 py-2 text-sm">
                 {t("Closed by")} {name(s.closedBy)} · {timeLabel(s.closedAt!)} — {t("expected")} {mad(s.expectedCents ?? 0)}, {t("counted")} {mad(s.countedCents ?? 0)}{" "}
                 <span className={`pill ${diff === 0 ? "bg-ok-soft text-ok" : "bg-crit-soft text-crit"}`}>{diff === 0 ? "✓" : `${diff > 0 ? "+" : ""}${mad(diff)}`}</span>
+                {Object.entries(s.foreign ?? {}).map(([c, f]) => (
+                  <div key={c}>{c} — {t("expected")} {mad(f.expected)}, {t("counted")} {mad(f.counted)}{" "}
+                    <span className={`pill ${f.counted === f.expected ? "bg-ok-soft text-ok" : "bg-crit-soft text-crit"}`}>{f.counted === f.expected ? "✓" : `${f.counted > f.expected ? "+" : ""}${mad(f.counted - f.expected)}`}</span></div>
+                ))}
                 {s.note && <div className="text-muted">{s.note}</div>}
               </div>
             );

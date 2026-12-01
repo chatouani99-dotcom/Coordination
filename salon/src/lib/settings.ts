@@ -12,6 +12,8 @@ export type Settings = {
   discountLimitPct: number;
   loyalty: { enabled: boolean; pointsPer10Mad: number; pointValueCents: number; minRedeem: number };
   booking: { enabled: boolean; leadMinutes: number; daysAhead: number; needsConfirmation: boolean };
+  // Dirham centimes given for one unit of each foreign currency; 0 means the currency is not accepted.
+  currencies: { EUR: number; USD: number; GBP: number };
   security: { salonCodeHash: string | null };
   backup: { lastAt: string | null; lastFile: string | null; lastBytes: number };
 };
@@ -23,6 +25,8 @@ export const DEFAULTS: Settings = {
   discountLimitPct: 10,
   loyalty: { enabled: false, pointsPer10Mad: 1, pointValueCents: 100, minRedeem: 50 },
   booking: { enabled: false, leadMinutes: 120, daysAhead: 30, needsConfirmation: true },
+  // About 2 % under the Bank Al-Maghrib reference of late November 2026, so changing the notes costs the salon nothing.
+  currencies: { EUR: 1070, USD: 975, GBP: 1275 },
   security: { salonCodeHash: null },
   backup: { lastAt: null, lastFile: null, lastBytes: 0 },
 };

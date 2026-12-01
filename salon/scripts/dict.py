@@ -279,6 +279,12 @@ D = {
 "Drawer opened without a sale": ["Tiroir ouvert sans vente", "Ящик открыт без продажи"],
 "Working hours changed": ["Horaires modifiés", "График изменён"],
 "{n} on the ticket": ["{n} sur le ticket", "В чеке: {n}"],
+"This currency is not accepted.": ["Cette devise n'est pas acceptée.", "Эта валюта не принимается."],
+"Still to pay in dirhams: {n} MAD": ["Reste à payer en dirhams : {n} MAD", "Доплатить в дирхамах: {n} MAD"],
+"and in {currency}": ["et en {currency}", "и в {currency}"],
+"Counted": ["Compté", "Посчитано"],
+"Dirhams given for one unit when a client pays cash in that currency. 0 = not accepted. Keep them a little under the bank rate.": ["Dirhams comptés pour une unité quand une cliente paie en espèces dans cette devise. 0 = non acceptée. Gardez-les un peu sous le cours de la banque.", "Сколько дирхамов засчитывается за единицу валюты при оплате наличными. 0 — не принимается. Держите чуть ниже банковского курса."],
+"Payment in foreign cash": ["Paiement en devises", "Оплата иностранной валютой"],
 "Last movements": ["Derniers mouvements", "Последние движения"], "Sale": ["Vente", "Продажа"],
 }
 used = set()

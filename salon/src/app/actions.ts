@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { cashMovements, cashSessions, clients, products, services, sessions, staff, stockMovements, LOCALES, MOVE_REASONS, ROLES } from "@/db/schema";
+import { cashMovements, cashSessions, clients, products, services, sessions, staff, stockMovements, CURRENCIES, LOCALES, MOVE_REASONS, ROLES } from "@/db/schema";
 import { audit, fields, flag, money, phone, refuse, run, type Result } from "@/lib/action-kit";
 import { checkPin, createSession, currentStaff, deviceTrusted, trustDevice } from "@/lib/auth";
 import { expectedCash, openSession } from "@/lib/cash";
@@ -76,11 +76,18 @@ export async function openCash(_: Result, fd: FormData): Promise<Result> {
 }
 export async function closeCash(_: Result, fd: FormData): Promise<Result> {
   return run(async (me) => {
-    const v = z.object({ counted: money, note: z.string().trim().max(500) }).parse(fields(fd));
+    const f = fields(fd);
+    const v = z.object({ counted: money, note: z.string().trim().max(500) }).parse(f);
     const s = await openSession() ?? refuse("The drawer is not open.");
-    const { expected } = await expectedCash(s);
-    await db.update(cashSessions).set({ closedBy: me.id, closedAt: new Date(), expectedCents: expected, countedCents: v.counted, note: v.note || null }).where(eq(cashSessions.id, s.id));
-    await audit(db, me.id, "cash.close", "cash_session", s.id, { expected, counted: v.counted, difference: v.counted - expected });
+    const { expected, foreign: expectedForeign } = await expectedCash(s);
+    // Foreign notes are counted apart, each in its own currency.
+    const foreign: Record<string, { expected: number; counted: number }> = {};
+    for (const c of CURRENCIES) {
+      const counted = f[`counted_${c}`] ? money.parse(f[`counted_${c}`]) : 0, exp = expectedForeign[c] ?? 0;
+      if (exp || counted) foreign[c] = { expected: exp, counted };
+    }
+    await db.update(cashSessions).set({ closedBy: me.id, closedAt: new Date(), expectedCents: expected, countedCents: v.counted, foreign: Object.keys(foreign).length ? foreign : null, note: v.note || null }).where(eq(cashSessions.id, s.id));
+    await audit(db, me.id, "cash.close", "cash_session", s.id, { expected, counted: v.counted, difference: v.counted - expected, foreign });
     revalidatePath("/journee");
   }, "desk");
 }

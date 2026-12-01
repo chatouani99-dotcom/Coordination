@@ -2,9 +2,9 @@
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import type { LineKind, MONEY_METHODS } from "@/db/schema";
+import { CURRENCIES, type Currency, type LineKind, type MONEY_METHODS } from "@/db/schema";
 import { mad, parseMad } from "@/lib/format";
-import { isDiscountable } from "@/lib/money";
+import { CURRENCY_SIGN, foreignTender, isDiscountable } from "@/lib/money";
 import { checkVoucher, createTicket, findClients, type ClientCard } from "../../actions-caisse";
 import { callAction, Dialog, leaveIfSignedOut } from "@/components/form";
 import { useT } from "@/components/i18n";
@@ -14,7 +14,7 @@ type Svc = { id: string; category: string; name: string; priceCents: number; var
 type Prod = { id: string; category: string; name: string; priceCents: number; qty: number };
 type Pkg = { id: string; name: string; sessions: number; priceCents: number; service: string };
 type Person = { id: string; name: string; color?: string };
-type Rules = { methods: Money[]; discountLimitPct: number; loyalty: { enabled: boolean; pointsPer10Mad: number; pointValueCents: number; minRedeem: number } };
+type Rules = { methods: Money[]; currencies: Record<Currency, number>; discountLimitPct: number; loyalty: { enabled: boolean; pointsPer10Mad: number; pointValueCents: number; minRedeem: number } };
 type Line = { key: number; kind: LineKind; refId: string; name: string; qty: number; unitCents: number; listCents: number; variable: boolean; masterId: string | null; clientPackageId: string | null; max?: number };
 const LABEL: Record<Money, string> = { cash: "Cash", card: "Card", transfer: "Transfer" };
 let seq = 1;
@@ -37,6 +37,8 @@ export function TicketBuilder({ admin, drawerOpen, rules, services, products, pa
   const [method, setMethod] = useState<Money>(rules.methods[0]);
   const [split, setSplit] = useState<Record<Money, string> | null>(null);
   const [given, setGiven] = useState("");
+  const [cur, setCur] = useState<"MAD" | Currency>("MAD");
+  const accepted = CURRENCIES.filter((c) => rules.currencies[c] > 0);
   const [voucherCode, setVoucherCode] = useState("");
   const [voucher, setVoucher] = useState<{ code: string; balanceCents: number } | null>(null);
   const [usePoints, setUsePoints] = useState(false);
@@ -80,7 +82,10 @@ export function TicketBuilder({ admin, drawerOpen, rules, services, products, pa
     ? { cash: parseMad(split.cash || "0") ?? 0, card: parseMad(split.card || "0") ?? 0, transfer: parseMad(split.transfer || "0") ?? 0 }
     : { cash: 0, card: 0, transfer: 0, [method]: toCollect };
   const paidSum = pay.cash + pay.card + pay.transfer;
-  const change = (parseMad(given || "0") ?? 0) - pay.cash;
+  const givenCents = parseMad(given || "0") ?? 0;
+  // Foreign notes: worth their value at the salon's rate; change, or what is still missing, is in dirhams.
+  const tender = cur !== "MAD" && givenCents > 0 && pay.cash > 0 ? foreignTender(givenCents, rules.currencies[cur], pay.cash) : null;
+  const change = tender ? tender.change : givenCents - pay.cash;
   const noMaster = lines.some((l) => l.kind === "service" && !l.masterId);
   const needsPhone = lines.some((l) => l.kind === "package") && clientPhone.replace(/\D/g, "").length < 9;
   // No sale without an open drawer: otherwise the money taken would belong to no cash count.
@@ -130,7 +135,8 @@ export function TicketBuilder({ admin, drawerOpen, rules, services, products, pa
       clientKey,
       lines: lines.map(({ kind, refId, qty, unitCents, masterId, clientPackageId }) => ({ kind, refId, qty, unitCents, masterId, clientPackageId })),
       discountCents: disc, clientName, clientPhone, appointmentId: appt?.id ?? null, pay,
-      voucher: voucher && voucherPart > 0 ? { code: voucher.code, amountCents: voucherPart } : null, pointsUsed, approver: withApprover ? approver : null,
+      voucher: voucher && voucherPart > 0 ? { code: voucher.code, amountCents: voucherPart } : null, pointsUsed,
+      tender: tender && cur !== "MAD" ? { currency: cur, foreignCents: givenCents } : null, approver: withApprover ? approver : null,
     }), true);
     leaveIfSignedOut(r);
     if (r.error === "ADMIN_PIN") { setNeedPin(true); setError(""); return; }
@@ -296,10 +302,20 @@ export function TicketBuilder({ admin, drawerOpen, rules, services, products, pa
           ) : <button className="mt-2 cursor-pointer text-[13px] font-semibold text-brand underline" onClick={() => setSplit({ cash: "", card: "", transfer: "" })}>{t("Split between several payment methods")}</button>}
         </>) : <p className="mt-3 text-sm font-semibold text-muted">{t(rules.methods[0] === "cash" ? "Payment in cash" : LABEL[rules.methods[0]])}</p>}
         {pay.cash > 0 && (
-          <div className="mt-2 flex items-center justify-between gap-2 text-sm">
-            <label htmlFor="t-given" className="text-muted">{t("Cash received")}</label>
-            <span className="flex items-center gap-2"><input id="t-given" inputMode="decimal" className="num h-9 w-24 rounded-lg border border-line px-2 text-right" value={given} onChange={(e) => setGiven(e.target.value)} />
-              {given && change >= 0 && <span className="num font-bold text-ok">{t("Change")}: {mad(change)}</span>}</span>
+          <div className="mt-2 space-y-1.5 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor="t-given" className="text-muted">{t("Cash received")}</label>
+              <span className="flex items-center gap-1.5">
+                {accepted.length > 0 && (["MAD", ...accepted] as const).map((c) => (
+                  <button key={c} type="button" aria-pressed={cur === c} onClick={() => { setCur(c); setGiven(""); }}
+                    className={`min-h-9 min-w-10 cursor-pointer rounded-lg border px-2 text-[13px] font-bold ${cur === c ? "border-brand bg-brand text-white" : "border-line bg-surface"}`}>{c === "MAD" ? "MAD" : CURRENCY_SIGN[c]}</button>
+                ))}
+                <input id="t-given" inputMode="decimal" className="num h-9 w-24 rounded-lg border border-line px-2 text-right" value={given} onChange={(e) => setGiven(e.target.value)} />
+              </span>
+            </div>
+            {cur !== "MAD" && <p className="num text-right text-[13px] text-muted">1 {CURRENCY_SIGN[cur]} = {mad(rules.currencies[cur])} MAD{tender ? ` · ${mad(givenCents)} ${CURRENCY_SIGN[cur]} = ${mad(tender.value)} MAD` : ""}</p>}
+            {tender && tender.stillDue > 0 && <p className="num text-right font-bold text-warn">{t("Still to pay in dirhams: {n} MAD", { n: mad(tender.stillDue) })}</p>}
+            {given && change >= 0 && !(tender && tender.stillDue > 0) && <p className="num text-right text-base font-bold text-ok">{t("Change")}: {mad(change)} MAD</p>}
           </div>
         )}
         {error && <p role="alert" className="mt-3 rounded-lg bg-crit-soft px-3 py-2 text-sm font-semibold text-crit">{t(error)}</p>}

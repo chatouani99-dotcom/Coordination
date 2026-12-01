@@ -10,6 +10,8 @@ export const APPT_STATUS = ["booked", "arrived", "done", "noshow", "cancelled", 
 export const PAY_METHODS = ["cash", "card", "transfer", "voucher", "package", "points"] as const;
 /** Money actually received at the desk; the others spend something the client already paid for or earned. */
 export const MONEY_METHODS = ["cash", "card", "transfer"] as const;
+export const CURRENCIES = ["EUR", "USD", "GBP"] as const;
+export type Currency = (typeof CURRENCIES)[number];
 export const LINE_KINDS = ["service", "product", "voucher", "package"] as const;
 export type LineKind = (typeof LINE_KINDS)[number];
 export const MOVE_REASONS = ["sale", "receive", "adjust", "use", "void"] as const;
@@ -95,6 +97,8 @@ export const cashSessions = mysqlTable("cash_sessions", {
   closedAt: datetime("closed_at"),
   expectedCents: int("expected_cents"),
   countedCents: int("counted_cents"),
+  // Foreign notes at closing, per currency, in cents of that currency: { EUR: { expected, counted } }.
+  foreign: json("foreign").$type<Record<string, { expected: number; counted: number }>>(),
   note: varchar("note", { length: 500 }),
 });
 
@@ -149,6 +153,13 @@ export const payments = mysqlTable("payments", {
   method: mysqlEnum("method", PAY_METHODS).notNull(),
   amountCents: int("amount_cents").notNull(),
   voucherId: id("voucher_id"),
+  // Cash handed over in a foreign currency: what was received (in cents of that currency), the salon's rate
+  // that day (dirham centimes for one unit) and the change given back in dirhams. amountCents stays the part
+  // of the ticket this payment covers, in dirhams, like any other payment.
+  currency: varchar("currency", { length: 3 }),
+  foreignCents: int("foreign_cents"),
+  rateCents: int("rate_cents"),
+  changeCents: int("change_cents"),
 }, (t) => [index("pay_ticket").on(t.ticketId)]);
 
 export const products = mysqlTable("products", {

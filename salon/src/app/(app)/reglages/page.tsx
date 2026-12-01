@@ -19,7 +19,7 @@ const EVENT: Record<string, string> = {
   "login.ok": "Sign-in", "login.failed": "Wrong PIN", "login.locked": "Account locked", "ticket.void": "Ticket cancelled", "ticket.discount": "Discount",
   "cash.close": "Drawer closed", "staff.update": "Account changed", "staff.create": "Account created", "service.update": "Price list changed",
   "appointment.cancelled": "Appointment cancelled", "appointment.noshow": "No-show recorded", "backup.download": "Backup downloaded",
-  "security.salon_code_changed": "Salon code changed", "security.sign_out_everyone": "Everyone signed out", "settings.update": "Settings changed", "stock.remove_demo": "Examples removed", "drawer.opened": "Drawer opened without a sale", "staff.hours": "Working hours changed",
+  "security.salon_code_changed": "Salon code changed", "security.sign_out_everyone": "Everyone signed out", "settings.update": "Settings changed", "stock.remove_demo": "Examples removed", "drawer.opened": "Drawer opened without a sale", "ticket.foreign_cash": "Payment in foreign cash", "staff.hours": "Working hours changed",
 };
 
 export default async function Reglages() {
@@ -76,6 +76,10 @@ export default async function Reglages() {
               <div className="space-y-1.5 text-sm">
                 {METHODS.map(([k, label]) => <label key={k} className="flex items-center gap-2"><input type="checkbox" name={`method_${k}`} defaultChecked={s.payments.methods.includes(k)} className="h-5 w-5" />{t(label)}</label>)}
               </div>
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                {(["EUR", "USD", "GBP"] as const).map((c) => <label key={c} className="label">1 {c} =<input name={`rate${c}`} inputMode="decimal" defaultValue={mad(s.currencies[c])} aria-label={`${c} MAD`} className="field num mt-1" /></label>)}
+              </div>
+              <p className="text-[13px] text-muted">{t("Dirhams given for one unit when a client pays cash in that currency. 0 = not accepted. Keep them a little under the bank rate.")}</p>
               <label className="label mt-3">{t("Discount the caisse can give alone (%)")}<input name="discountLimitPct" type="number" min={0} max={100} defaultValue={s.discountLimitPct} className="field num mt-1" /></label>
             </div>
             <div>

@@ -35,12 +35,16 @@ export default async function Receipt({ params, searchParams }: { params: Promis
   const names = new Map((await db.select({ id: staff.id, name: staff.name }).from(staff)).map((s) => [s.id, s.name]));
   const masters = [...new Set(lines.map((l) => l.masterId).filter(Boolean))].map((m) => names.get(m!)).join(", ");
   const [y, m, d] = tk.day.split("-");
+  // A payment in foreign notes reads: what was handed over, at which rate, and the change given in dirhams.
+  const payRows = pays.flatMap((p) => p.currency
+    ? [{ label: `${METHOD[p.method]} ${mad(p.foreignCents ?? 0)} ${p.currency} x ${mad(p.rateCents ?? 0)}`, amount: mad(p.amountCents + (p.changeCents ?? 0)) }, ...(p.changeCents ? [{ label: "Rendu (MAD)", amount: `-${mad(p.changeCents)}` }] : [])]
+    : [{ label: METHOD[p.method], amount: mad(p.amountCents) }]);
   const raw = Buffer.from(receiptBytes({
     salon: SALON.name, tagline: SALON.tagline, address: SALON.address, phone: SALON.phone,
     number: String(tk.id).padStart(6, "0"), when: `${d}/${m}/${y} ${timeLabel(tk.createdAt)}`, cashier: names.get(tk.cashierId) ?? "", masters, client: tk.clientName ?? undefined,
     lines: lines.map((l) => ({ name: l.name, qty: l.qty, unit: mad(l.unitCents), total: mad(l.qty * l.unitCents) })),
     subtotal: mad(tk.subtotalCents), discount: tk.discountCents ? mad(tk.discountCents) : undefined, total: mad(tk.totalCents),
-    payments: pays.map((p) => ({ label: METHOD[p.method], amount: mad(p.amountCents) })), voided: tk.status === "void", extra, footer: SALON.receiptFooter,
+    payments: payRows, voided: tk.status === "void", extra, footer: SALON.receiptFooter,
     // The drawer opens only for a fresh cash sale, not for a reprint.
     openDrawer: wantsPrint && pays.some((p) => p.method === "cash"),
   })).toString("base64");
@@ -78,7 +82,7 @@ export default async function Receipt({ params, searchParams }: { params: Promis
         <Rule />
         {tk.discountCents > 0 && <><Row l="Sous-total" r={mad(tk.subtotalCents)} /><Row l="Remise" r={`-${mad(tk.discountCents)}`} /></>}
         <div className="flex justify-between text-[15px] font-bold"><span>TOTAL MAD</span><span>{mad(tk.totalCents)}</span></div>
-        {pays.map((p) => <Row key={p.id} l={METHOD[p.method]} r={mad(p.amountCents)} />)}
+        {payRows.map((p, i) => <Row key={i} l={p.label} r={p.amount} />)}
         {tk.status === "void" && <div className="mt-1 text-center font-bold">*** ANNULÉ ***</div>}
         <Rule />
         {extra.length > 0 && <>{extra.map((x) => <div key={x} className="font-bold">{x}</div>)}<Rule /></>}

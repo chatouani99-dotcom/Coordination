@@ -6,14 +6,14 @@ import { z } from "zod";
 import { db } from "@/db";
 import {
   appointments, clientPackages, clients, loyaltyMoves, packages, payments, products, services, staff, stockMovements,
-  ticketLines, tickets, vouchers, LINE_KINDS, MONEY_METHODS,
+  ticketLines, tickets, vouchers, CURRENCIES, LINE_KINDS, MONEY_METHODS,
 } from "@/db/schema";
 import { audit, fields, phone, refuse, run, upsertClient, type Result } from "@/lib/action-kit";
 import { checkPin, currentStaff } from "@/lib/auth";
 import { openSession } from "@/lib/cash";
 import { newId } from "@/lib/crypto";
 import { addDays, salonDay } from "@/lib/format";
-import { isDiscountable, pointsFor } from "@/lib/money";
+import { foreignTender, isDiscountable, pointsFor } from "@/lib/money";
 import { isAdmin, isDesk } from "@/lib/policy";
 import { getSettings } from "@/lib/settings";
 
@@ -34,6 +34,8 @@ const ticketInput = z.object({
   appointmentId: z.string().uuid().nullable(),
   pay: z.object({ cash: z.number().int().min(0), card: z.number().int().min(0), transfer: z.number().int().min(0) }),
   voucher: z.object({ code: z.string().max(30), amountCents: z.number().int().min(1) }).nullable(),
+  // Foreign notes handed over for the cash part of the ticket. The rate is the salon's, read on the server.
+  tender: z.object({ currency: z.enum(CURRENCIES), foreignCents: z.number().int().min(1).max(100_000_00) }).nullable(),
   pointsUsed: z.number().int().min(0).max(1_000_000),
   approver: z.object({ staffId: z.string().uuid(), pin: z.string() }).nullable(),
 });
@@ -45,6 +47,8 @@ export async function createTicket(input: z.input<typeof ticketInput>): Promise<
     const admin = isAdmin(me.role);
     for (const m of MONEY_METHODS) if (v.pay[m] > 0 && !s.payments.methods.includes(m)) refuse("This payment method is not accepted.");
     if (v.pointsUsed > 0 && !s.loyalty.enabled) refuse("Loyalty points are not enabled.");
+    const rate = v.tender ? s.currencies[v.tender.currency] : 0;
+    if (v.tender && (!rate || v.pay.cash <= 0)) refuse("This currency is not accepted.");
 
     // The same ticket sent again (retry after a lost connection, double tap): answer with the one already recorded.
     const [already] = await db.select({ id: tickets.id }).from(tickets).where(eq(tickets.clientKey, v.clientKey));
@@ -151,7 +155,14 @@ export async function createTicket(input: z.input<typeof ticketInput>): Promise<
       });
       const ticketId = res.insertId;
       await tx.insert(ticketLines).values(named.map((l) => ({ id: newId(), ticketId, kind: l.kind, refId: l.refId, name: l.name, qty: l.qty, unitCents: l.unitCents, masterId: l.masterId, clientPackageId: l.clientPackageId })));
-      const pays: (typeof payments.$inferInsert)[] = MONEY_METHODS.filter((m) => v.pay[m] > 0).map((m) => ({ id: newId(), ticketId, method: m, amountCents: v.pay[m] }));
+      const pays: (typeof payments.$inferInsert)[] = MONEY_METHODS.filter((m) => v.pay[m] > 0 && !(m === "cash" && v.tender)).map((m) => ({ id: newId(), ticketId, method: m, amountCents: v.pay[m] }));
+      if (v.tender) {
+        // The notes cover what they are worth; the change, or what is still missing, is in dirhams.
+        const t = foreignTender(v.tender.foreignCents, rate, v.pay.cash);
+        pays.push({ id: newId(), ticketId, method: "cash", amountCents: t.covers, currency: v.tender.currency, foreignCents: v.tender.foreignCents, rateCents: rate, changeCents: t.change });
+        if (t.stillDue > 0) pays.push({ id: newId(), ticketId, method: "cash", amountCents: t.stillDue });
+        await audit(tx, me.id, "ticket.foreign_cash", "ticket", ticketId, { currency: v.tender.currency, foreignCents: v.tender.foreignCents, rateCents: rate, changeCents: t.change });
+      }
       if (voucherRow) pays.push({ id: newId(), ticketId, method: "voucher", amountCents: voucherPart, voucherId: voucherRow.id });
       if (pointsValue) pays.push({ id: newId(), ticketId, method: "points", amountCents: pointsValue });
       if (packagePart) pays.push({ id: newId(), ticketId, method: "package", amountCents: packagePart });

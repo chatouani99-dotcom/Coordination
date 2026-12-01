@@ -105,5 +105,15 @@ export const MIGRATIONS: { tag: string; statements: string[] }[] = [
       "DELETE FROM cash_sessions WHERE id IN ('1831e805-4fb5-4e02-8aa6-24f7294747e5', '7d6cbb49-2140-43bd-8c76-4ce691579540') AND closed_at IS NOT NULL;",
       "DELETE FROM audit_log WHERE action = 'cash.close' AND entity_id IN ('1831e805-4fb5-4e02-8aa6-24f7294747e5', '7d6cbb49-2140-43bd-8c76-4ce691579540');"
     ]
+  },
+  {
+    "tag": "0005_foreign_cash",
+    "statements": [
+      "ALTER TABLE `cash_sessions` ADD `foreign` json;",
+      "ALTER TABLE `payments` ADD `currency` varchar(3);",
+      "ALTER TABLE `payments` ADD `foreign_cents` int;",
+      "ALTER TABLE `payments` ADD `rate_cents` int;",
+      "ALTER TABLE `payments` ADD `change_cents` int;"
+    ]
   }
 ];
