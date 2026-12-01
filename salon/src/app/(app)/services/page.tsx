@@ -6,12 +6,16 @@ import { mad } from "@/lib/format";
 import { tr } from "@/lib/i18n";
 import { ActionForm } from "@/components/form";
 import { saveService } from "../../actions";
+import { savePackage } from "../../actions-settings";
+import { packages } from "@/db/schema";
 
 export default async function Services() {
   const me = await requireAdmin();
   const t = tr(me.locale);
   const list = await db.select().from(services).orderBy(asc(services.sort));
   const cats = [...new Set(list.map((s) => s.category))];
+  const pkgs = await db.select().from(packages).orderBy(asc(packages.name));
+  const svcOptions = list.filter((x) => x.active).map((x) => <option key={x.id} value={x.id}>{x.name}</option>);
   const head = (
     <div className="eyebrow hidden grid-cols-[1.2fr_2fr_90px_80px_auto_auto_auto] gap-2 px-3 md:grid">
       <span>{t("Category")}</span><span>{t("Name")}</span><span>{t("Price")} MAD</span><span>{t("Minutes")}</span><span>{t("\"From\" price")}</span><span>{t("Active")}</span><span />
@@ -47,6 +51,32 @@ export default async function Services() {
         <input type="hidden" name="active" value="1" />
         <button className="btn btn-primary btn-sm">{t("Add")}</button>
       </ActionForm>
+
+      <h2 className="h1 mt-8 mb-1">{t("Packages")}</h2>
+      <p className="mb-3 max-w-2xl text-sm text-muted">{t("Several sessions of one service, paid in advance at a better price. Sold at the caisse; each visit then takes one session from the client's package.")}</p>
+      <div className="space-y-2">
+        {pkgs.map((p) => (
+          <ActionForm key={p.id} action={savePackage} className={`card grid grid-cols-2 items-end gap-2 p-2 md:grid-cols-[2fr_2fr_80px_100px_90px_auto_auto] ${p.active ? "" : "opacity-60"}`}>
+            <input type="hidden" name="id" value={p.id} />
+            <input name="name" required defaultValue={p.name} aria-label={t("Name")} className="field" />
+            <select name="serviceId" defaultValue={p.serviceId} aria-label={t("Service")} className="field">{svcOptions}</select>
+            <input name="sessions" type="number" min={2} max={50} required defaultValue={p.sessions} aria-label={t("Sessions")} className="field num" />
+            <input name="price" required inputMode="decimal" defaultValue={mad(p.priceCents)} aria-label={t("Price")} className="field num" />
+            <input name="validDays" type="number" min={7} required defaultValue={p.validDays} aria-label={t("Valid (days)")} className="field num" />
+            <label className="flex items-center gap-1.5 pb-2 text-[13px]"><input type="checkbox" name="active" defaultChecked={p.active} className="h-5 w-5" />{t("Active")}</label>
+            <button className="btn btn-sm">{t("Save")}</button>
+          </ActionForm>
+        ))}
+        <ActionForm action={savePackage} resetOnOk className="card grid grid-cols-2 items-end gap-2 border-dashed p-2 md:grid-cols-[2fr_2fr_80px_100px_90px_auto]">
+          <label className="text-[13px] text-muted">{t("Name")}<input name="name" required placeholder="5 × Refill S" className="field" /></label>
+          <label className="text-[13px] text-muted">{t("Service")}<select name="serviceId" className="field">{svcOptions}</select></label>
+          <label className="text-[13px] text-muted">{t("Sessions")}<input name="sessions" type="number" min={2} max={50} required defaultValue={5} className="field num" /></label>
+          <label className="text-[13px] text-muted">{t("Price")}<input name="price" required inputMode="decimal" className="field num" /></label>
+          <label className="text-[13px] text-muted">{t("Valid (days)")}<input name="validDays" type="number" min={7} required defaultValue={180} className="field num" /></label>
+          <input type="hidden" name="active" value="1" />
+          <button className="btn btn-primary btn-sm">{t("Add")}</button>
+        </ActionForm>
+      </div>
     </>
   );
 }

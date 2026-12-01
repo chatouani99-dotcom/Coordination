@@ -1,8 +1,6 @@
 // Morocco has kept GMT all year since 20 September 2026. The offset is fixed here rather than read from the
 // server's time-zone database, which on shared hosting may still carry the old GMT+1 rule.
 const OFFSET_MIN = Number(process.env.NEXT_PUBLIC_SALON_UTC_OFFSET_MIN ?? 0) || 0;
-export const OPEN_MIN = 9 * 60;
-export const CLOSE_MIN = 21 * 60;
 export const SLOT_MIN = 30;
 
 const local = (d: Date) => new Date(d.getTime() + OFFSET_MIN * 60000);

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { desc, eq, like, or } from "drizzle-orm";
 import { db } from "@/db";
-import { appointments, clients, tickets } from "@/db/schema";
+import { appointments, clientPackages, clients, tickets } from "@/db/schema";
+import { getSettings } from "@/lib/settings";
 import { requireDesk } from "@/lib/auth";
 import { hhmm, mad } from "@/lib/format";
 import { tr } from "@/lib/i18n";
@@ -19,6 +20,8 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
   const [sel] = c ? await db.select().from(clients).where(eq(clients.id, c)) : [];
   const visits = sel ? await db.select().from(tickets).where(eq(tickets.clientId, sel.id)).orderBy(desc(tickets.id)).limit(30) : [];
   const booked = sel ? await db.select().from(appointments).where(eq(appointments.clientId, sel.id)).orderBy(desc(appointments.day)).limit(30) : [];
+  const packs = sel ? (await db.select().from(clientPackages).where(eq(clientPackages.clientId, sel.id))).filter((p) => p.sessionsLeft > 0) : [];
+  const loyalty = (await getSettings()).loyalty;
   const noShows = booked.filter((a) => a.status === "noshow").length;
 
   return (
@@ -54,6 +57,13 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
         </ActionForm>
         {sel && (
           <div className="card p-4">
+            <Link href={`/agenda?rebook=${sel.id}`} className="btn btn-primary mb-3 w-full">↻ {t("Book her again")}</Link>
+            {(loyalty.enabled || packs.length > 0) && (
+              <div className="mb-3 space-y-1 rounded-lg bg-brand-soft p-2.5 text-sm">
+                {loyalty.enabled && <div><strong className="num">{sel.points}</strong> {t("points")}</div>}
+                {packs.map((p) => <div key={p.id}>{p.name} · <strong className="num">{p.sessionsLeft}</strong>/{p.sessionsTotal} {t("left")}{p.expiresOn ? <span className="num text-muted"> · {p.expiresOn.split("-").reverse().join("/")}</span> : null}</div>)}
+              </div>
+            )}
             <h2 className="eyebrow mb-2">{t("History")}</h2>
             <p className="num text-sm">{visits.filter((v) => v.status === "paid").length} {t("visits")} · {mad(visits.filter((v) => v.status === "paid").reduce((n, v) => n + v.totalCents, 0))} MAD{noShows ? <span className="pill ml-2 bg-crit-soft text-crit">{noShows} {t("No-show")}</span> : null}</p>
             <ul className="mt-2 divide-y divide-line text-sm">

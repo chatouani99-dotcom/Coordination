@@ -43,10 +43,12 @@ button, a, select, input, label { touch-action: manipulation; }
   .tbl td { @apply border-t border-line px-3 py-2 align-middle; }
 }
 
-/* Receipt: 80 mm roll, 72 mm printable. Only the receipt prints. */
+/* Printing: the receipt goes on the 80 mm roll (72 mm printable); everything else (pay sheet) on a normal page. */
+@page receipt { size: 80mm auto; margin: 0; }
 @media print {
-  @page { size: 80mm auto; margin: 0; }
   html, body { background: #fff !important; }
   .no-print { display: none !important; }
-  .receipt { width: 72mm !important; margin: 0 4mm !important; box-shadow: none !important; border: 0 !important; }
+  main { padding: 0 !important; max-width: none !important; }
+  .card { border: 0 !important; }
+  .receipt { page: receipt; width: 72mm !important; margin: 0 4mm !important; box-shadow: none !important; border: 0 !important; }
 }

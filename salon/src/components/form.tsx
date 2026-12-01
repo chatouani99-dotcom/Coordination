@@ -1,6 +1,6 @@
 "use client";
 import { startTransition, useActionState, useEffect, useRef } from "react";
-import type { Result } from "@/app/actions";
+import type { Result } from "@/lib/action-kit";
 import { useT } from "./i18n";
 
 /** An expired session cannot be fixed on the page: send the person back to the sign-in screen. */

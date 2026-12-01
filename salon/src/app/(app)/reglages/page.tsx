@@ -7,6 +7,9 @@ import { tr } from "@/lib/i18n";
 import { getSettings } from "@/lib/settings";
 import { ActionForm } from "@/components/form";
 import { changeSalonCode, signOutEveryone } from "../../actions";
+import { saveHours, saveRules, saveSalon } from "../../actions-settings";
+import { hhmm, mad } from "@/lib/format";
+import { headers } from "next/headers";
 import { SignOutAll } from "./client";
 
 const EVENT: Record<string, string> = {
@@ -24,11 +27,72 @@ export default async function Reglages() {
   const log = await db.select().from(auditLog).orderBy(desc(auditLog.createdAt)).limit(120);
   const owner = me.role === "owner";
   const last = s.backup.lastAt ? new Date(s.backup.lastAt) : null;
+  const host = (await headers()).get("host") ?? "";
+  const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const order = [1, 2, 3, 4, 5, 6, 0];
+  const METHODS = [["cash", "Cash"], ["card", "Card"], ["transfer", "Transfer"]] as const;
 
   return (
     <>
       <h1 className="h1 mb-4">{t("Settings")}</h1>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="mb-4 grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
+        <ActionForm action={saveSalon} className="card grid min-w-0 grid-cols-2 gap-3 p-4">
+          <h2 className="eyebrow col-span-2">{t("The salon")}</h2>
+          <label className="label">{t("Name")}<input name="name" required defaultValue={s.salon.name} className="field mt-1" /></label>
+          <label className="label">{t("Line under the name")}<input name="tagline" defaultValue={s.salon.tagline} className="field mt-1" /></label>
+          <label className="label col-span-2">{t("Address")}<input name="address" defaultValue={s.salon.address} className="field mt-1" /></label>
+          <label className="label">{t("Phone")}<input name="phone" type="tel" defaultValue={s.salon.phone} className="field num mt-1" /></label>
+          <label className="label">{t("WhatsApp number")}<input name="whatsapp" type="tel" defaultValue={s.salon.whatsapp} placeholder="2126…" className="field num mt-1" /></label>
+          <label className="label col-span-2">{t("Last line of the receipt")}<input name="receiptFooter" defaultValue={s.salon.receiptFooter} className="field mt-1" /></label>
+          <p className="col-span-2 text-[13px] text-muted">{t("Printed on every receipt and shown on the online booking page.")}</p>
+          <button className="btn btn-primary col-span-2 sm:col-span-1">{t("Save")}</button>
+        </ActionForm>
+
+        <ActionForm action={saveHours} className="card min-w-0 p-4">
+          <h2 className="eyebrow mb-2">{t("Opening hours")}</h2>
+          <div className="space-y-1.5">
+            {order.map((d) => (
+              <div key={d} className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="w-20 font-semibold sm:w-24">{t(DAYS[d])}</span>
+                <input type="time" name={`open${d}`} defaultValue={hhmm(s.hours[d].open)} required aria-label={`${t(DAYS[d])} ${t("opens")}`} className="num h-10 w-[5.6rem] rounded-lg border border-line bg-surface px-1.5" />
+                <input type="time" name={`close${d}`} defaultValue={hhmm(s.hours[d].close)} required aria-label={`${t(DAYS[d])} ${t("closes")}`} className="num h-10 w-[5.6rem] rounded-lg border border-line bg-surface px-1.5" />
+                <label className="flex items-center gap-1.5 text-[13px]"><input type="checkbox" name={`closed${d}`} defaultChecked={s.hours[d].closed} className="h-5 w-5" />{t("Closed")}</label>
+              </div>
+            ))}
+          </div>
+          <p className="mt-2 text-[13px] text-muted">{t("The agenda and online booking follow these hours. Each master can have her own week in Team.")}</p>
+          <button className="btn btn-primary mt-3">{t("Save")}</button>
+        </ActionForm>
+
+        <ActionForm action={saveRules} className="card min-w-0 space-y-4 p-4 lg:col-span-2">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div>
+              <h2 className="eyebrow mb-2">{t("Caisse")}</h2>
+              <div className="space-y-1.5 text-sm">
+                {METHODS.map(([k, label]) => <label key={k} className="flex items-center gap-2"><input type="checkbox" name={`method_${k}`} defaultChecked={s.payments.methods.includes(k)} className="h-5 w-5" />{t(label)}</label>)}
+              </div>
+              <label className="label mt-3">{t("Discount the caisse can give alone (%)")}<input name="discountLimitPct" type="number" min={0} max={100} defaultValue={s.discountLimitPct} className="field num mt-1" /></label>
+            </div>
+            <div>
+              <h2 className="eyebrow mb-2">{t("Loyalty points")}</h2>
+              <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" name="loyaltyEnabled" defaultChecked={s.loyalty.enabled} className="h-5 w-5" />{t("Give points")}</label>
+              <label className="label mt-2">{t("Points per 10 MAD spent")}<input name="pointsPer10Mad" type="number" min={1} max={100} defaultValue={s.loyalty.pointsPer10Mad} className="field num mt-1" /></label>
+              <label className="label mt-2">{t("Value of one point (MAD)")}<input name="pointValue" inputMode="decimal" defaultValue={mad(s.loyalty.pointValueCents)} className="field num mt-1" /></label>
+              <label className="label mt-2">{t("Usable from (points)")}<input name="minRedeem" type="number" min={0} defaultValue={s.loyalty.minRedeem} className="field num mt-1" /></label>
+            </div>
+            <div>
+              <h2 className="eyebrow mb-2">{t("Online booking")}</h2>
+              <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" name="bookingEnabled" defaultChecked={s.booking.enabled} className="h-5 w-5" />{t("Open to clients")}</label>
+              <label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" name="needsConfirmation" defaultChecked={s.booking.needsConfirmation} className="h-5 w-5" />{t("The desk confirms each request")}</label>
+              <label className="label mt-2">{t("Notice needed (minutes)")}<input name="leadMinutes" type="number" min={0} defaultValue={s.booking.leadMinutes} className="field num mt-1" /></label>
+              <label className="label mt-2">{t("Bookable up to (days ahead)")}<input name="daysAhead" type="number" min={1} max={180} defaultValue={s.booking.daysAhead} className="field num mt-1" /></label>
+              {s.booking.enabled && <p className="mt-2 text-[13px] break-all">{t("Link for Instagram and WhatsApp")} : <strong className="select-all">https://{host}/reserver</strong></p>}
+            </div>
+          </div>
+          <button className="btn btn-primary">{t("Save")}</button>
+        </ActionForm>
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
         <section className="card p-4">
           <h2 className="eyebrow mb-2">{t("Backups")}</h2>
           <p className="text-sm">{t("Last automatic backup")} : <strong className="num">{last ? `${salonDay(last).split("-").reverse().join("/")} ${timeLabel(last)}` : t("never")}</strong>
@@ -51,7 +115,7 @@ export default async function Reglages() {
           </section>
         )}
       </div>
-      <section className="card mt-4 overflow-x-auto">
+      <section className="card mt-4 min-w-0 overflow-x-auto">
         <h2 className="eyebrow px-3 pt-3">{t("Activity log")}</h2>
         <table className="tbl mt-1">
           <thead><tr><th>{t("When")}</th><th>{t("Who")}</th><th>{t("What")}</th><th /></tr></thead>

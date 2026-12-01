@@ -1,68 +1,114 @@
 "use client";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import type { MONEY_METHODS } from "@/db/schema";
-type PayMethod = (typeof MONEY_METHODS)[number];
+import type { LineKind, MONEY_METHODS } from "@/db/schema";
 import { mad, parseMad } from "@/lib/format";
-import { ACCEPTED_METHODS, CASHIER_DISCOUNT_PCT } from "@/lib/policy";
-import { createTicket } from "../../actions";
+import { isDiscountable } from "@/lib/money";
+import { checkVoucher, createTicket, findClients, type ClientCard } from "../../actions-caisse";
 import { Dialog, leaveIfSignedOut } from "@/components/form";
 import { useT } from "@/components/i18n";
 
+type Money = (typeof MONEY_METHODS)[number];
 type Svc = { id: string; category: string; name: string; priceCents: number; variablePrice: boolean };
 type Prod = { id: string; category: string; name: string; priceCents: number; qty: number };
+type Pkg = { id: string; name: string; sessions: number; priceCents: number; service: string };
 type Person = { id: string; name: string; color?: string };
-type Line = { key: number; kind: "service" | "product"; refId: string; name: string; qty: number; unitCents: number; listCents: number; variable: boolean; masterId: string | null };
-const METHODS = ([{ id: "cash", label: "Cash" }, { id: "card", label: "Card" }, { id: "transfer", label: "Transfer" }] as { id: PayMethod; label: string }[]).filter((m) => ACCEPTED_METHODS.includes(m.id));
+type Rules = { methods: Money[]; discountLimitPct: number; loyalty: { enabled: boolean; pointsPer10Mad: number; pointValueCents: number; minRedeem: number } };
+type Line = { key: number; kind: LineKind; refId: string; name: string; qty: number; unitCents: number; listCents: number; variable: boolean; masterId: string | null; clientPackageId: string | null; max?: number };
+const LABEL: Record<Money, string> = { cash: "Cash", card: "Card", transfer: "Transfer" };
 let seq = 1;
 
-export function TicketBuilder({ admin, services, products, masters, admins, appt }: {
-  admin: boolean; services: Svc[]; products: Prod[]; masters: Person[]; admins: Person[];
+export function TicketBuilder({ admin, rules, services, products, packages, masters, admins, appt }: {
+  admin: boolean; rules: Rules; services: Svc[]; products: Prod[]; packages: Pkg[]; masters: Person[]; admins: Person[];
   appt: { id: string; clientName: string; clientPhone: string; masterId: string; serviceIds: string[] } | null;
 }) {
   const t = useT();
   const router = useRouter();
-  const svcLine = (s: Svc, masterId: string | null): Line => ({ key: seq++, kind: "service", refId: s.id, name: s.name, qty: 1, unitCents: s.priceCents, listCents: s.priceCents, variable: s.variablePrice, masterId });
+  const svcLine = (s: Svc, masterId: string | null): Line => ({ key: seq++, kind: "service", refId: s.id, name: s.name, qty: 1, unitCents: s.priceCents, listCents: s.priceCents, variable: s.variablePrice, masterId, clientPackageId: null });
   const [master, setMaster] = useState<string | null>(appt?.masterId ?? (masters.length === 1 ? masters[0].id : null));
   const [lines, setLines] = useState<Line[]>(() => (appt?.serviceIds ?? []).map((id) => services.find((s) => s.id === id)).filter((s): s is Svc => !!s).map((s) => svcLine(s, appt!.masterId)));
   const [clientName, setClientName] = useState(appt?.clientName ?? "");
   const [clientPhone, setClientPhone] = useState(appt?.clientPhone ?? "");
-  const [tab, setTab] = useState<"service" | "product">("service");
+  const [client, setClient] = useState<ClientCard | null>(null);
+  const [found, setFound] = useState<ClientCard[]>([]);
+  const [tab, setTab] = useState<"service" | "product" | "prepaid">("service");
   const [discount, setDiscount] = useState("");
-  const [method, setMethod] = useState<PayMethod>(METHODS[0].id);
-  const [split, setSplit] = useState<Record<PayMethod, string> | null>(null);
+  const [method, setMethod] = useState<Money>(rules.methods[0]);
+  const [split, setSplit] = useState<Record<Money, string> | null>(null);
   const [given, setGiven] = useState("");
+  const [voucherCode, setVoucherCode] = useState("");
+  const [voucher, setVoucher] = useState<{ code: string; balanceCents: number } | null>(null);
+  const [usePoints, setUsePoints] = useState(false);
+  const [giftAmount, setGiftAmount] = useState("");
   const [error, setError] = useState("");
   const [needPin, setNeedPin] = useState(false);
   const [approver, setApprover] = useState({ staffId: admins[0]?.id ?? "", pin: "" });
   const [pending, start] = useTransition();
 
-  const subtotal = lines.reduce((n, l) => n + l.qty * l.unitCents, 0);
-  const disc = Math.min(parseMad(discount || "0") ?? 0, subtotal);
+  // The client's file (points, packages) follows what is typed; an exact phone match selects her.
+  const q = clientPhone.replace(/\D/g, "").length >= 6 ? clientPhone : clientName;
+  useEffect(() => {
+    if (q.trim().length < 2) { setFound([]); return; }
+    let live = true;
+    const id = setTimeout(async () => {
+      const r = await findClients(q); if (!live) return;
+      setFound(r);
+      const digits = clientPhone.replace(/[^\d+]/g, "");
+      const same = digits ? r.find((c) => c.phone === digits) : undefined;
+      if (same) setClient(same);
+    }, 250);
+    return () => { live = false; clearTimeout(id); };
+  }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
+  const known = client && client.phone === clientPhone.replace(/[^\d+]/g, "") ? client : null;
+
+  const gross = (ls: Line[]) => ls.reduce((n, l) => n + l.qty * l.unitCents, 0);
+  const subtotal = gross(lines);
+  const discountable = gross(lines.filter(isDiscountable));
+  const packagePart = gross(lines.filter((l) => l.clientPackageId));
+  const disc = Math.min(parseMad(discount || "0") ?? 0, discountable);
   const total = subtotal - disc;
-  const pay: Record<PayMethod, number> = split
+  const dueNow = discountable - disc;
+  const pv = rules.loyalty.pointValueCents;
+  const pointsUsed = usePoints && known && rules.loyalty.enabled ? Math.min(known.points, Math.floor(dueNow / pv)) : 0;
+  const pointsPart = pointsUsed * pv;
+  const voucherPart = voucher ? Math.min(voucher.balanceCents, dueNow - pointsPart) : 0;
+  const toCollect = total - packagePart - pointsPart - voucherPart;
+  const pay: Record<Money, number> = split
     ? { cash: parseMad(split.cash || "0") ?? 0, card: parseMad(split.card || "0") ?? 0, transfer: parseMad(split.transfer || "0") ?? 0 }
-    : { cash: 0, card: 0, transfer: 0, [method]: total };
+    : { cash: 0, card: 0, transfer: 0, [method]: toCollect };
   const paidSum = pay.cash + pay.card + pay.transfer;
   const change = (parseMad(given || "0") ?? 0) - pay.cash;
   const noMaster = lines.some((l) => l.kind === "service" && !l.masterId);
-  const ready = lines.length > 0 && !noMaster && paidSum === total;
+  const needsPhone = lines.some((l) => l.kind === "package") && clientPhone.replace(/\D/g, "").length < 9;
+  const ready = lines.length > 0 && !noMaster && !needsPhone && paidSum === toCollect;
 
   const patch = (key: number, p: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...p } : l)));
   const addService = (s: Svc) => setLines((ls) => {
-    const same = ls.find((l) => l.kind === "service" && l.refId === s.id && l.masterId === master && l.unitCents === s.priceCents);
+    const same = ls.find((l) => l.kind === "service" && !l.clientPackageId && l.refId === s.id && l.masterId === master && l.unitCents === s.priceCents);
     return same ? ls.map((l) => (l === same ? { ...l, qty: l.qty + 1 } : l)) : [...ls, svcLine(s, master)];
   });
   const addProduct = (p: Prod) => setLines((ls) => {
     const same = ls.find((l) => l.kind === "product" && l.refId === p.id);
     if (same) return same.qty < p.qty ? ls.map((l) => (l === same ? { ...l, qty: l.qty + 1 } : l)) : ls;
-    return [...ls, { key: seq++, kind: "product", refId: p.id, name: p.name, qty: 1, unitCents: p.priceCents, listCents: p.priceCents, variable: false, masterId: null }];
+    return [...ls, { key: seq++, kind: "product", refId: p.id, name: p.name, qty: 1, unitCents: p.priceCents, listCents: p.priceCents, variable: false, masterId: null, clientPackageId: null, max: p.qty }];
+  });
+  const fixed = (kind: LineKind, refId: string, name: string, unitCents: number): Line => ({ key: seq++, kind, refId, name, qty: 1, unitCents, listCents: unitCents, variable: false, masterId: null, clientPackageId: null, max: 1 });
+  const takeFromPackage = (cp: ClientCard["packages"][number]) => setLines((ls) => {
+    if (ls.some((l) => l.clientPackageId === cp.id)) return ls;
+    const s = services.find((x) => x.id === cp.serviceId);
+    return s ? [...ls, { ...svcLine(s, master), unitCents: cp.unitValueCents, listCents: cp.unitValueCents, variable: false, clientPackageId: cp.id, max: cp.sessionsLeft, name: `${s.name} (${cp.name})` }] : ls;
+  });
+  const addGift = () => { const v = parseMad(giftAmount); if (v && v >= 5000) { setLines((ls) => [...ls, fixed("voucher", "", t("Gift voucher"), v)]); setGiftAmount(""); } };
+  const verifyVoucher = () => start(async () => {
+    const r = await checkVoucher(voucherCode);
+    if (r.error || !r.code) { setError(r.error ?? "Unknown gift voucher."); setVoucher(null); } else { setVoucher({ code: r.code, balanceCents: r.balanceCents! }); setError(""); }
   });
 
   const submit = (withApprover: boolean) => start(async () => {
     const r = await createTicket({
-      lines: lines.map(({ kind, refId, qty, unitCents, masterId }) => ({ kind, refId, qty, unitCents, masterId })),
-      discountCents: disc, clientName, clientPhone, appointmentId: appt?.id ?? null, pay, approver: withApprover ? approver : null,
+      lines: lines.map(({ kind, refId, qty, unitCents, masterId, clientPackageId }) => ({ kind, refId, qty, unitCents, masterId, clientPackageId })),
+      discountCents: disc, clientName, clientPhone, appointmentId: appt?.id ?? null, pay,
+      voucher: voucher && voucherPart > 0 ? { code: voucher.code, amountCents: voucherPart } : null, pointsUsed, approver: withApprover ? approver : null,
     });
     leaveIfSignedOut(r);
     if (r.error === "ADMIN_PIN") { setNeedPin(true); setError(""); return; }
@@ -70,52 +116,106 @@ export function TicketBuilder({ admin, services, products, masters, admins, appt
     router.push(`/recu/${r.id}?print=1`);
   });
 
-  const catalog = tab === "service" ? services : products;
-  const cats = [...new Set(catalog.map((x) => x.category))];
+  const cats = [...new Set((tab === "service" ? services : products).map((x) => x.category))];
+  const tile = "card flex min-h-[72px] cursor-pointer flex-col justify-between p-2.5 text-left transition hover:border-brand active:bg-brand-soft disabled:cursor-default disabled:opacity-50";
   return (
-    <div className="grid gap-4 lg:grid-cols-[1fr_400px]">
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
       <section className="min-w-0">
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <span className="eyebrow">{t("Master")}</span>
           {masters.map((m) => (
-            <button key={m.id} aria-pressed={master === m.id} onClick={() => setMaster(m.id)}
-              className={`btn btn-sm ${master === m.id ? "!border-brand !bg-brand-soft !text-brand" : ""}`}>
+            <button key={m.id} aria-pressed={master === m.id} onClick={() => setMaster(m.id)} className={`btn btn-sm ${master === m.id ? "!border-brand !bg-brand-soft !text-brand" : ""}`}>
               <span className="h-2.5 w-2.5 rounded-full" style={{ background: m.color }} />{m.name}
             </button>
           ))}
           <div className="ml-auto flex rounded-lg border border-line bg-surface p-0.5">
-            {(["service", "product"] as const).map((k) => <button key={k} onClick={() => setTab(k)} aria-pressed={tab === k} className={`min-h-9 cursor-pointer rounded-md px-3 text-sm font-semibold ${tab === k ? "bg-brand text-white" : "text-muted"}`}>{t(k === "service" ? "Services" : "Products")}</button>)}
+            {(["service", "product", "prepaid"] as const).map((k) => <button key={k} onClick={() => setTab(k)} aria-pressed={tab === k} className={`min-h-9 cursor-pointer rounded-md px-3 text-sm font-semibold ${tab === k ? "bg-brand text-white" : "text-muted"}`}>{t(k === "service" ? "Services" : k === "product" ? "Products" : "Packages & vouchers")}</button>)}
           </div>
         </div>
         {tab === "service" && !master && <p className="mb-3 rounded-lg bg-warn-soft px-3 py-2 text-sm font-semibold text-warn">{t("Choose the master first.")}</p>}
-        {catalog.length === 0 && <p className="card p-5 text-muted">{t("Nothing here yet.")}</p>}
-        <div className="space-y-4">
-          {cats.map((c) => (
-            <div key={c}>
-              <div className="eyebrow mb-1.5">{c}</div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
-                {tab === "service"
-                  ? services.filter((s) => s.category === c).map((s) => (
-                    <button key={s.id} onClick={() => addService(s)} className="card flex min-h-[72px] cursor-pointer flex-col justify-between p-2.5 text-left transition hover:border-brand active:bg-brand-soft">
-                      <span className="text-[13.5px] leading-tight font-semibold">{s.name}</span>
-                      <span className="num text-sm text-brand">{s.variablePrice ? `${t("from")} ` : ""}{mad(s.priceCents)}</span>
-                    </button>))
-                  : products.filter((p) => p.category === c).map((p) => (
-                    <button key={p.id} onClick={() => addProduct(p)} disabled={p.qty <= 0} className="card flex min-h-[72px] cursor-pointer flex-col justify-between p-2.5 text-left transition hover:border-brand active:bg-brand-soft disabled:cursor-default disabled:opacity-50">
-                      <span className="text-[13.5px] leading-tight font-semibold">{p.name}</span>
-                      <span className="flex justify-between text-sm"><span className="num text-brand">{mad(p.priceCents)}</span><span className="num text-muted">{t("Stock")}: {p.qty}</span></span>
-                    </button>))}
+        {tab !== "prepaid" && cats.length === 0 && <p className="card p-5 text-muted">{t("Nothing here yet.")}</p>}
+        {tab !== "prepaid" && (
+          <div className="space-y-4">
+            {cats.map((c) => (
+              <div key={c}>
+                <div className="eyebrow mb-1.5">{c}</div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+                  {tab === "service"
+                    ? services.filter((s) => s.category === c).map((s) => (
+                      <button key={s.id} onClick={() => addService(s)} className={tile}>
+                        <span className="text-[13.5px] leading-tight font-semibold">{s.name}</span>
+                        <span className="num text-sm text-brand">{s.variablePrice ? `${t("from")} ` : ""}{mad(s.priceCents)}</span>
+                      </button>))
+                    : products.filter((p) => p.category === c).map((p) => (
+                      <button key={p.id} onClick={() => addProduct(p)} disabled={p.qty <= 0} className={tile}>
+                        <span className="text-[13.5px] leading-tight font-semibold">{p.name}</span>
+                        <span className="flex justify-between text-sm"><span className="num text-brand">{mad(p.priceCents)}</span><span className="num text-muted">{t("Stock")}: {p.qty}</span></span>
+                      </button>))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        {tab === "prepaid" && (
+          <div className="space-y-4">
+            <div>
+              <div className="eyebrow mb-1.5">{t("Packages")}</div>
+              {packages.length === 0 && <p className="card p-4 text-sm text-muted">{t("No package yet. An admin adds them in Services.")}</p>}
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {packages.map((p) => (
+                  <button key={p.id} onClick={() => setLines((ls) => [...ls, fixed("package", p.id, p.name, p.priceCents)])} className={tile}>
+                    <span className="text-[13.5px] leading-tight font-semibold">{p.name}</span>
+                    <span className="text-[12.5px] text-muted">{p.sessions} × {p.service}</span>
+                    <span className="num text-sm text-brand">{mad(p.priceCents)}</span>
+                  </button>
+                ))}
               </div>
             </div>
-          ))}
-        </div>
+            <div>
+              <div className="eyebrow mb-1.5">{t("Gift voucher")}</div>
+              <div className="card flex flex-wrap items-center gap-2 p-3">
+                {[200, 300, 500, 1000].map((v) => <button key={v} className="btn btn-sm" onClick={() => setGiftAmount(String(v))}>{v}</button>)}
+                <input aria-label={t("Amount")} placeholder={t("Amount")} inputMode="decimal" className="field num !w-28" value={giftAmount} onChange={(e) => setGiftAmount(e.target.value)} />
+                <button className="btn btn-primary" disabled={(parseMad(giftAmount) ?? 0) < 5000} onClick={addGift}>{t("Add")}</button>
+                <p className="basis-full text-[13px] text-muted">{t("The voucher's code is printed on the receipt. It is valid for one year.")}</p>
+              </div>
+            </div>
+          </div>
+        )}
       </section>
 
       <aside className="card h-fit p-4 lg:sticky lg:top-16">
         <div className="grid grid-cols-2 gap-2">
-          <input className="field" aria-label={t("Client")} placeholder={t("Client")} value={clientName} onChange={(e) => setClientName(e.target.value)} />
-          <input className="field" aria-label={t("Phone")} placeholder={t("Phone")} type="tel" inputMode="tel" value={clientPhone} onChange={(e) => setClientPhone(e.target.value)} />
+          <input className="field" aria-label={t("Client")} placeholder={t("Client")} autoComplete="off" value={clientName} onChange={(e) => setClientName(e.target.value)} />
+          <input className="field" aria-label={t("Phone")} placeholder={t("Phone")} type="tel" inputMode="tel" autoComplete="off" value={clientPhone} onChange={(e) => setClientPhone(e.target.value)} />
         </div>
+        {!known && found.length > 0 && (
+          <ul className="mt-2 divide-y divide-line rounded-lg border border-line">
+            {found.slice(0, 3).map((c) => (
+              <li key={c.id}><button type="button" className="w-full cursor-pointer px-3 py-2 text-left text-sm hover:bg-brand-soft" onClick={() => { setClient(c); setClientName(c.name); setClientPhone(c.phone ?? ""); setFound([]); }}>
+                <span className="font-semibold">{c.name}</span> <span className="num text-muted">{c.phone}</span></button></li>
+            ))}
+          </ul>
+        )}
+        {known && (known.packages.length > 0 || (rules.loyalty.enabled && known.points > 0) || known.notes) && (
+          <div className="mt-2 space-y-1.5 rounded-lg bg-brand-soft p-2.5 text-sm">
+            {known.notes && <p className="text-[13px]">{known.notes}</p>}
+            {known.packages.map((cp) => (
+              <div key={cp.id} className="flex items-center justify-between gap-2">
+                <span>{cp.name} · <strong className="num">{cp.sessionsLeft}</strong> {t("left")}</span>
+                <button className="btn btn-sm" disabled={lines.some((l) => l.clientPackageId === cp.id)} onClick={() => takeFromPackage(cp)}>{t("Use")}</button>
+              </div>
+            ))}
+            {rules.loyalty.enabled && known.points > 0 && (
+              <label className="flex items-center justify-between gap-2">
+                <span><strong className="num">{known.points}</strong> {t("points")} = <span className="num">{mad(known.points * pv)}</span> MAD</span>
+                {known.points >= rules.loyalty.minRedeem
+                  ? <span className="flex items-center gap-1.5 font-semibold"><input type="checkbox" className="h-5 w-5" checked={usePoints} onChange={(e) => setUsePoints(e.target.checked)} />{t("Use")}</span>
+                  : <span className="text-[12.5px] text-muted">{t("usable from {n}", { n: rules.loyalty.minRedeem })}</span>}
+              </label>
+            )}
+          </div>
+        )}
         {lines.length === 0 ? <p className="py-8 text-center text-sm text-muted">{t("Tap a service or a product to start the ticket.")}</p> : (
           <ul className="mt-3 divide-y divide-line">
             {lines.map((l) => (
@@ -127,8 +227,8 @@ export function TicketBuilder({ admin, services, products, masters, admins, appt
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                   <button className="btn btn-sm !min-h-8 !px-2.5" aria-label="-" onClick={() => (l.qty > 1 ? patch(l.key, { qty: l.qty - 1 }) : setLines((ls) => ls.filter((x) => x.key !== l.key)))}>{l.qty > 1 ? "−" : "✕"}</button>
                   <span className="num w-6 text-center text-sm font-semibold">{l.qty}</span>
-                  <button className="btn btn-sm !min-h-8 !px-2.5" aria-label="+" onClick={() => patch(l.key, { qty: l.qty + 1 })}>+</button>
-                  {(l.variable || admin) && (
+                  {l.max !== 1 && <button className="btn btn-sm !min-h-8 !px-2.5" aria-label="+" disabled={l.max !== undefined && l.qty >= l.max} onClick={() => patch(l.key, { qty: l.qty + 1 })}>+</button>}
+                  {(l.kind === "service" || l.kind === "product") && !l.clientPackageId && (l.variable || admin) && (
                     <input aria-label={t("Unit price")} inputMode="decimal" className="num h-8 w-20 rounded-lg border border-line px-2 text-sm" defaultValue={mad(l.unitCents)}
                       onBlur={(e) => { const v = parseMad(e.target.value); if (v !== null && (admin || v >= l.listCents)) patch(l.key, { unitCents: v }); else e.target.value = mad(l.unitCents); }} />
                   )}
@@ -149,25 +249,34 @@ export function TicketBuilder({ admin, services, products, masters, admins, appt
           <div className="flex items-center justify-between gap-2 text-sm">
             <label htmlFor="t-disc" className="text-muted">{t("Discount")}</label>
             <span className="flex items-center gap-1.5">
-              {[5, 10, 20].map((p) => <button key={p} className="btn btn-sm !min-h-8 !px-2" onClick={() => setDiscount(mad(Math.round((subtotal * p) / 10000) * 100))}>{p}%</button>)}
+              {[5, 10, 20].map((p) => <button key={p} className="btn btn-sm !min-h-8 !px-2" onClick={() => setDiscount(mad(Math.round((discountable * p) / 10000) * 100))}>{p}%</button>)}
               <input id="t-disc" inputMode="decimal" className="num h-8 w-20 rounded-lg border border-line px-2 text-right" placeholder="0" value={discount} onChange={(e) => setDiscount(e.target.value)} />
             </span>
           </div>
-          {!admin && disc * 100 > subtotal * CASHIER_DISCOUNT_PCT && <p className="text-[13px] text-warn">{t("Above {pct}%: an admin PIN will be asked.", { pct: CASHIER_DISCOUNT_PCT })}</p>}
+          {!admin && disc * 100 > discountable * rules.discountLimitPct && <p className="text-[13px] text-warn">{t("Above {pct}%: an admin PIN will be asked.", { pct: rules.discountLimitPct })}</p>}
           <div className="flex items-baseline justify-between border-t border-line pt-2"><span className="text-base font-bold">{t("Total")}</span><span className="num text-2xl font-bold">{mad(total)} <span className="text-sm font-semibold text-muted">MAD</span></span></div>
+          {packagePart > 0 && <div className="flex justify-between text-sm"><span className="text-muted">{t("Paid by package")}</span><span className="num">−{mad(packagePart)}</span></div>}
+          {pointsPart > 0 && <div className="flex justify-between text-sm"><span className="text-muted">{t("Paid with {n} points", { n: pointsUsed })}</span><span className="num">−{mad(pointsPart)}</span></div>}
+          {voucherPart > 0 && <div className="flex justify-between text-sm"><span className="text-muted">{t("Gift voucher")} {voucher!.code}</span><span className="num">−{mad(voucherPart)}</span></div>}
+          {toCollect !== total && <div className="flex items-baseline justify-between font-bold"><span>{t("To collect")}</span><span className="num text-xl">{mad(toCollect)} MAD</span></div>}
         </div>
 
-        {METHODS.length > 1 ? (<>
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          {METHODS.map((m) => <button key={m.id} aria-pressed={!split && method === m.id} onClick={() => { setSplit(null); setMethod(m.id); }} className={`btn ${!split && method === m.id ? "btn-primary" : ""}`}>{t(m.label)}</button>)}
+        <div className="mt-3 flex gap-2">
+          <input aria-label={t("Gift voucher code")} placeholder={t("Gift voucher code")} autoComplete="off" className="field !min-h-9 flex-1 uppercase" value={voucherCode} onChange={(e) => { setVoucherCode(e.target.value); setVoucher(null); }} />
+          <button className="btn btn-sm" disabled={pending || voucherCode.trim().length < 5} onClick={verifyVoucher}>{voucher ? `✓ ${mad(voucher.balanceCents)}` : t("Check")}</button>
         </div>
-        {split ? (
-          <div className="mt-2 grid grid-cols-3 gap-2">
-            {METHODS.map((m) => <input key={m.id} aria-label={t(m.label)} placeholder={t(m.label)} inputMode="decimal" className="field num" value={split[m.id]} onChange={(e) => setSplit({ ...split, [m.id]: e.target.value })} />)}
-            <p className={`col-span-3 text-[13px] ${paidSum === total ? "text-ok" : "text-crit"}`}>{paidSum === total ? "✓" : t("Remaining: {n} MAD", { n: mad(total - paidSum) })}</p>
+
+        {rules.methods.length > 1 ? (<>
+          <div className="mt-3 grid gap-2" style={{ gridTemplateColumns: `repeat(${rules.methods.length}, minmax(0, 1fr))` }}>
+            {rules.methods.map((m) => <button key={m} aria-pressed={!split && method === m} onClick={() => { setSplit(null); setMethod(m); }} className={`btn ${!split && method === m ? "btn-primary" : ""}`}>{t(LABEL[m])}</button>)}
           </div>
-        ) : <button className="mt-2 cursor-pointer text-[13px] font-semibold text-brand underline" onClick={() => setSplit({ cash: "", card: "", transfer: "" })}>{t("Split between several payment methods")}</button>}
-        </>) : <p className="mt-3 text-sm font-semibold text-muted">{t("Payment in cash")}</p>}
+          {split ? (
+            <div className="mt-2 grid gap-2" style={{ gridTemplateColumns: `repeat(${rules.methods.length}, minmax(0, 1fr))` }}>
+              {rules.methods.map((m) => <input key={m} aria-label={t(LABEL[m])} placeholder={t(LABEL[m])} inputMode="decimal" className="field num" value={split[m]} onChange={(e) => setSplit({ ...split, [m]: e.target.value })} />)}
+              <p className={`col-span-full text-[13px] ${paidSum === toCollect ? "text-ok" : "text-crit"}`}>{paidSum === toCollect ? "✓" : t("Remaining: {n} MAD", { n: mad(toCollect - paidSum) })}</p>
+            </div>
+          ) : <button className="mt-2 cursor-pointer text-[13px] font-semibold text-brand underline" onClick={() => setSplit({ cash: "", card: "", transfer: "" })}>{t("Split between several payment methods")}</button>}
+        </>) : <p className="mt-3 text-sm font-semibold text-muted">{t(rules.methods[0] === "cash" ? "Payment in cash" : LABEL[rules.methods[0]])}</p>}
         {pay.cash > 0 && (
           <div className="mt-2 flex items-center justify-between gap-2 text-sm">
             <label htmlFor="t-given" className="text-muted">{t("Cash received")}</label>
@@ -177,7 +286,8 @@ export function TicketBuilder({ admin, services, products, masters, admins, appt
         )}
         {error && <p role="alert" className="mt-3 rounded-lg bg-crit-soft px-3 py-2 text-sm font-semibold text-crit">{t(error)}</p>}
         {noMaster && <p className="mt-3 text-[13px] font-semibold text-crit">{t("Choose the master for each service.")}</p>}
-        <button className="btn btn-primary mt-3 h-14 w-full text-base" disabled={!ready || pending} onClick={() => submit(false)}>{pending ? "…" : `${t("Pay and print")} · ${mad(total)} MAD`}</button>
+        {needsPhone && <p className="mt-3 text-[13px] font-semibold text-crit">{t("A package needs the client's phone number.")}</p>}
+        <button className="btn btn-primary mt-3 h-14 w-full text-base" disabled={!ready || pending} onClick={() => submit(false)}>{pending ? "…" : `${t("Pay and print")} · ${mad(toCollect)} MAD`}</button>
       </aside>
 
       {needPin && (

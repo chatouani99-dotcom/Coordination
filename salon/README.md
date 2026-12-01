@@ -38,14 +38,25 @@ After a schema change: `npm run db:generate`.
 
 ## Online
 
-Live on `https://immense-mediumblue-raven-64.hostingersite.com` (Hostinger Business, Node.js 22, database `u552693503_velours`).
-New version: upload `git archive --format=zip -o app.zip HEAD:salon` to the site's `public_html`, start a Node.js build (type `next`), then call `GET /api/setup` with `SETUP_SECRET` to apply pending migrations.
+Live on `https://velours.mondesignweb.com` (Hostinger Business, Node.js 22, database `u552693503_velours`); the first address `immense-mediumblue-raven-64.hostingersite.com` still answers.
+New version: upload `git archive --format=zip -o app.zip HEAD:salon` to the site's `public_html`, start a Node.js build (type `next`), then call `GET /api/setup` with `SETUP_SECRET`. That call backs the database up first, then applies pending migrations; if the backup fails nothing is changed.
+
+## Backups
+
+- Written to `velours-backups/` beside `public_html` (never served): before every update, and once a day by the hosting scheduler (`/api/cron`, hourly, with a token derived from `SETUP_SECRET`). The last 45 are kept.
+- The owner downloads a full copy from Settings; it should be kept somewhere other than the server.
+- Restore: `GET /api/setup?restore=<file>&confirm=RESTORE` with `SETUP_SECRET`. It first saves the current state, then refills every table from the file in one transaction.
 
 ## Receipt printer (WDLink WD8280, 80 mm)
 
 - **Android tablet (the caisse):** the browser cannot reach a receipt printer by itself. Install the RawBT app, connect the printer in it (USB cable with an OTG adapter, or Bluetooth / network if the printer has it), then on any receipt open the line under the buttons and choose "receipt printer from a tablet". The device remembers it; receipts then print straight after payment and a cash sale opens the drawer.
 - **Computer:** install the printer driver, paper 80 mm, no margins; the receipt prints through the normal print window (`chrome --kiosk-printing` skips the window).
 
+## Also in the app
+
+Settings (salon details, opening hours, payment methods, discount limit, loyalty, online booking, salon code), working hours and breaks per master, day and week agenda with move, public booking page `/reserver`, one-tap WhatsApp confirmations and reminders, packages, gift vouchers, loyalty points, dashboard for any period with pay sheets and Excel export, activity log.
+`npm test` covers money, discounts shared between lines, availability, WhatsApp numbers, the receipt bytes and the Excel writer.
+
 ## Not built yet
 
-Lash services (price list not received), WhatsApp reminders, online booking, gift cards and packages, month-end pay sheets, offline mode.
+Lash services (price list not received), WhatsApp messages sent without anyone pressing send (needs a WhatsApp Business API account), selling while offline, a Play Store listing (the app installs from the browser).

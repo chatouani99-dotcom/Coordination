@@ -1,0 +1,71 @@
+import "server-only";
+import { and, asc, gte, inArray, lte } from "drizzle-orm";
+import { db } from "@/db";
+import { appointments, clientPackages, clients, payments, staff, ticketLines, tickets, vouchers } from "@/db/schema";
+import { addDays, salonDay } from "./format";
+import { isRevenue, netByLine } from "./money";
+
+/** Everything the dashboard, the pay sheet and the Excel export show for a period, computed once and the same way. */
+export async function periodReport(from: string, to: string) {
+  const all = await db.select().from(tickets).where(and(gte(tickets.day, from), lte(tickets.day, to))).orderBy(asc(tickets.id));
+  const paid = all.filter((t) => t.status === "paid");
+  const ids = paid.map((t) => t.id);
+  const lines = ids.length ? await db.select().from(ticketLines).where(inArray(ticketLines.ticketId, ids)) : [];
+  const pays = ids.length ? await db.select().from(payments).where(inArray(payments.ticketId, ids)) : [];
+  const team = await db.select({ id: staff.id, name: staff.name, role: staff.role, color: staff.color, commissionPct: staff.commissionPct }).from(staff).orderBy(asc(staff.createdAt), asc(staff.name));
+  const nets = netByLine(paid, lines);
+  const net = (l: { id: string }) => nets.get(l.id) ?? 0;
+  const dayOf = new Map(paid.map((t) => [t.id, t.day]));
+  const rev = lines.filter(isRevenue);
+
+  const revenue = rev.reduce((n, l) => n + net(l), 0);
+  const byMethod: Record<string, number> = {};
+  for (const p of pays) byMethod[p.method] = (byMethod[p.method] ?? 0) + p.amountCents;
+  const collected = (byMethod.cash ?? 0) + (byMethod.card ?? 0) + (byMethod.transfer ?? 0);
+
+  const days: { day: string; revenue: number; tickets: number }[] = [];
+  for (let d = from; d <= to && days.length < 400; d = addDays(d, 1)) days.push({ day: d, revenue: 0, tickets: 0 });
+  const idx = new Map(days.map((d, i) => [d.day, i]));
+  for (const t of paid) { const i = idx.get(t.day); if (i !== undefined) days[i].tickets++; }
+  for (const l of rev) { const i = idx.get(dayOf.get(l.ticketId)!); if (i !== undefined) days[i].revenue += net(l); }
+
+  const masters = team.filter((m) => m.role === "master" || lines.some((l) => l.masterId === m.id)).map((m) => {
+    const mine = lines.filter((l) => l.masterId === m.id);
+    const r = mine.reduce((n, l) => n + net(l), 0);
+    return { ...m, count: mine.reduce((n, l) => n + l.qty, 0), revenue: r, commission: Math.round((r * m.commissionPct) / 100), lines: mine.map((l) => ({ ...l, net: net(l), day: dayOf.get(l.ticketId)! })) };
+  }).filter((m) => m.role === "master" || m.count > 0);
+
+  const top = (kind: string) => {
+    const m = new Map<string, { name: string; qty: number; revenue: number }>();
+    for (const l of lines.filter((x) => x.kind === kind)) { const e = m.get(l.name) ?? { name: l.name, qty: 0, revenue: 0 }; e.qty += l.qty; e.revenue += net(l); m.set(l.name, e); }
+    return [...m.values()].sort((a, b) => b.revenue - a.revenue);
+  };
+
+  const appts = await db.select({ status: appointments.status, source: appointments.source }).from(appointments).where(and(gte(appointments.day, from), lte(appointments.day, to)));
+  const newClients = (await db.select({ at: clients.createdAt }).from(clients)).filter((c) => { const d = salonDay(c.at); return d >= from && d <= to; }).length;
+  const openVouchers = (await db.select().from(vouchers)).filter((v) => v.balanceCents > 0);
+  const openPackages = (await db.select().from(clientPackages)).filter((p) => p.sessionsLeft > 0);
+
+  return {
+    from, to, team, tickets: all, paid, lines: lines.map((l) => ({ ...l, net: net(l), day: dayOf.get(l.ticketId)! })), pays, days, masters, byMethod,
+    revenue, collected, count: paid.length, average: paid.length ? Math.round(revenue / paid.length) : 0,
+    discounts: paid.reduce((n, t) => n + t.discountCents, 0), prepaidSold: lines.filter((l) => !isRevenue(l)).reduce((n, l) => n + net(l), 0),
+    voided: all.length - paid.length, services: top("service"), products: top("product"),
+    appointments: { total: appts.filter((a) => a.status !== "cancelled").length, noShow: appts.filter((a) => a.status === "noshow").length, cancelled: appts.filter((a) => a.status === "cancelled").length, online: appts.filter((a) => a.source === "online").length },
+    newClients, owedVouchers: openVouchers.reduce((n, v) => n + v.balanceCents, 0), openVouchers,
+    owedSessions: openPackages.reduce((n, p) => n + p.sessionsLeft * p.unitValueCents, 0), openPackages,
+  };
+}
+
+/** Named periods for the dashboard's buttons. Weeks start on Monday. */
+export function presetRange(preset: string, today: string): { from: string; to: string } {
+  const wd = (new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7;
+  const first = `${today.slice(0, 8)}01`;
+  switch (preset) {
+    case "yesterday": return { from: addDays(today, -1), to: addDays(today, -1) };
+    case "week": return { from: addDays(today, -wd), to: today };
+    case "month": return { from: first, to: today };
+    case "last-month": { const end = addDays(first, -1); return { from: `${end.slice(0, 8)}01`, to: end }; }
+    default: return { from: today, to: today };
+  }
+}

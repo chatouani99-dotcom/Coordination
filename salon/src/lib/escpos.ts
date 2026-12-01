@@ -19,7 +19,7 @@ export type ReceiptData = {
   lines: { name: string; qty: number; unit: string; total: string }[];
   subtotal?: string; discount?: string; total: string;
   payments: { label: string; amount: string }[];
-  voided?: boolean; openDrawer?: boolean;
+  voided?: boolean; openDrawer?: boolean; extra?: string[]; footer?: string;
 };
 
 export function receiptBytes(r: ReceiptData): Uint8Array {
@@ -49,7 +49,9 @@ export function receiptBytes(r: ReceiptData): Uint8Array {
   bold(true); big(true); text(row("TOTAL MAD", r.total, WIDTH / 2)); big(false); bold(false);
   for (const p of r.payments) text(row(p.label, p.amount));
   if (r.voided) { center(true); bold(true); text("*** ANNULE ***"); bold(false); center(false); }
-  rule(); center(true); text("Merci de votre visite"); center(false);
+  rule();
+  if (r.extra?.length) { bold(true); for (const x of r.extra) text(x); bold(false); rule(); }
+  center(true); text(r.footer || "Merci de votre visite"); center(false);
   cmd(0x0a, 0x0a, 0x0a, GS, 0x56, 66, 0); // feed and cut
   return Uint8Array.from(out);
 }

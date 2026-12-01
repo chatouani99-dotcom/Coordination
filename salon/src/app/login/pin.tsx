@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, useTransition } from "react";
-import { login, type Result } from "../actions";
+import { login } from "../actions";
+import type { Result } from "@/lib/action-kit";
 import { ActionForm } from "@/components/form";
 import { tr, type Locale } from "@/lib/i18n";
 

@@ -2,18 +2,18 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { payments, staff, ticketLines, tickets } from "@/db/schema";
+import { clients, payments, staff, ticketLines, tickets, vouchers } from "@/db/schema";
 import { requireDesk } from "@/lib/auth";
 import { receiptBytes } from "@/lib/escpos";
 import { mad, timeLabel } from "@/lib/format";
 import { tr } from "@/lib/i18n";
 import { isAdmin } from "@/lib/policy";
 import { ActionForm } from "@/components/form";
-import { voidTicket } from "../../../actions";
+import { voidTicket } from "../../../actions-caisse";
+import { getSettings } from "@/lib/settings";
 import { PrintButton } from "./print";
 
-const SALON = { name: "VELOURS DE MOSCOU", tagline: "Nails & Lashes", address: process.env.SALON_ADDRESS ?? "", phone: process.env.SALON_PHONE ?? "" };
-const METHOD: Record<string, string> = { cash: "Espèces", card: "Carte", transfer: "Virement" };
+const METHOD: Record<string, string> = { cash: "Espèces", card: "Carte", transfer: "Virement", voucher: "Bon cadeau", package: "Forfait", points: "Points fidélité" };
 
 export default async function Receipt({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ print?: string }> }) {
   const me = await requireDesk();
@@ -22,6 +22,13 @@ export default async function Receipt({ params, searchParams }: { params: Promis
   if (!Number.isInteger(id)) notFound();
   const [tk] = await db.select().from(tickets).where(eq(tickets.id, id));
   if (!tk) notFound();
+  const SALON = (await getSettings()).salon;
+  const sold = await db.select().from(vouchers).where(eq(vouchers.soldTicketId, id));
+  const [client] = tk.clientId ? await db.select({ points: clients.points }).from(clients).where(eq(clients.id, tk.clientId)) : [];
+  const extra = [
+    ...sold.map((v) => `Bon cadeau ${mad(v.initialCents)} MAD - code ${v.code}`),
+    ...(tk.pointsEarned ? [`+${tk.pointsEarned} points fidelite (solde ${client?.points ?? 0})`] : []),
+  ];
   const wantsPrint = (await searchParams).print === "1" && tk.status === "paid";
   const lines = await db.select().from(ticketLines).where(eq(ticketLines.ticketId, id)).orderBy(asc(ticketLines.kind));
   const pays = await db.select().from(payments).where(eq(payments.ticketId, id));
@@ -33,7 +40,7 @@ export default async function Receipt({ params, searchParams }: { params: Promis
     number: String(tk.id).padStart(6, "0"), when: `${d}/${m}/${y} ${timeLabel(tk.createdAt)}`, cashier: names.get(tk.cashierId) ?? "", masters, client: tk.clientName ?? undefined,
     lines: lines.map((l) => ({ name: l.name, qty: l.qty, unit: mad(l.unitCents), total: mad(l.qty * l.unitCents) })),
     subtotal: mad(tk.subtotalCents), discount: tk.discountCents ? mad(tk.discountCents) : undefined, total: mad(tk.totalCents),
-    payments: pays.map((p) => ({ label: METHOD[p.method], amount: mad(p.amountCents) })), voided: tk.status === "void",
+    payments: pays.map((p) => ({ label: METHOD[p.method], amount: mad(p.amountCents) })), voided: tk.status === "void", extra, footer: SALON.receiptFooter,
     // The drawer opens only for a fresh cash sale, not for a reprint.
     openDrawer: wantsPrint && pays.some((p) => p.method === "cash"),
   })).toString("base64");
@@ -74,7 +81,8 @@ export default async function Receipt({ params, searchParams }: { params: Promis
         {pays.map((p) => <Row key={p.id} l={METHOD[p.method]} r={mad(p.amountCents)} />)}
         {tk.status === "void" && <div className="mt-1 text-center font-bold">*** ANNULÉ ***</div>}
         <Rule />
-        <div className="text-center">Merci de votre visite<br />Спасибо · شكرا</div>
+        {extra.length > 0 && <>{extra.map((x) => <div key={x} className="font-bold">{x}</div>)}<Rule /></>}
+        <div className="text-center">{SALON.receiptFooter}<br />Спасибо · شكرا</div>
       </div>
 
       {isAdmin(me.role) && tk.status === "paid" && (

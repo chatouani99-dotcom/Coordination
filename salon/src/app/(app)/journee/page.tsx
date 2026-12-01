@@ -6,11 +6,13 @@ import { requireStaff } from "@/lib/auth";
 import { expectedCash, openSession } from "@/lib/cash";
 import { addDays, dayLabel, isDay, mad, salonDay, timeLabel } from "@/lib/format";
 import { INTL, tr } from "@/lib/i18n";
-import { ACCEPTED_METHODS, isAdmin, isDesk } from "@/lib/policy";
+import { isAdmin, isDesk } from "@/lib/policy";
+import { isRevenue, netByLine } from "@/lib/money";
+import { getSettings } from "@/lib/settings";
 import { ActionForm } from "@/components/form";
 import { addCashMovement, closeCash, openCash } from "../../actions";
 
-const METHODS = [{ id: "cash", label: "Cash" }, { id: "card", label: "Card" }, { id: "transfer", label: "Transfer" }] as const;
+const METHODS = [{ id: "cash", label: "Cash" }, { id: "card", label: "Card" }, { id: "transfer", label: "Transfer" }, { id: "voucher", label: "Gift voucher" }, { id: "package", label: "Package" }, { id: "points", label: "Points" }] as const;
 
 export default async function Journee({ searchParams }: { searchParams: Promise<{ d?: string }> }) {
   const me = await requireStaff();
@@ -29,7 +31,8 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
   const pays = ids.length ? await db.select().from(payments).where(inArray(payments.ticketId, ids)) : [];
 
   // A ticket discount is shared between its lines in proportion, so each master's figure is what was really paid for her work.
-  const net = (l: (typeof lines)[number]) => { const tk = paid.find((x) => x.id === l.ticketId)!; return tk.subtotalCents ? Math.round((l.qty * l.unitCents * tk.totalCents) / tk.subtotalCents) : 0; };
+  const nets = netByLine(paid, lines);
+  const net = (l: (typeof lines)[number]) => nets.get(l.id) ?? 0;
   const perMaster = team.filter((s) => s.role === "master").map((m) => {
     const mine = lines.filter((l) => l.masterId === m.id);
     const revenue = mine.reduce((n, l) => n + net(l), 0);
@@ -62,7 +65,10 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
     );
   }
 
-  const revenue = paid.reduce((n, x) => n + x.totalCents, 0);
+  // Revenue is the work done and goods sold today; vouchers and packages sold are money received in advance.
+  const revenue = lines.filter(isRevenue).reduce((n, l) => n + net(l), 0);
+  const prepaid = lines.filter((l) => !isRevenue(l)).reduce((n, l) => n + net(l), 0);
+  const methods = (await getSettings()).payments.methods;
   const by = (m: string) => pays.filter((p) => p.method === m).reduce((n, p) => n + p.amountCents, 0);
   const productSales = lines.filter((l) => l.kind === "product").reduce((n, l) => n + net(l), 0);
   const sessions = await db.select().from(cashSessions).where(eq(cashSessions.day, day)).orderBy(asc(cashSessions.openedAt));
@@ -78,7 +84,8 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Tile label={t("Revenue")} value={`${mad(revenue)} MAD`} strong />
         <Tile label={t("Tickets")} value={String(paid.length)} />
-        {METHODS.filter((m) => ACCEPTED_METHODS.includes(m.id) || by(m.id) > 0).map((m) => <Tile key={m.id} label={t(m.label)} value={mad(by(m.id))} />)}
+        {METHODS.filter((m) => (methods as string[]).includes(m.id) || by(m.id) > 0).map((m) => <Tile key={m.id} label={t(m.label)} value={mad(by(m.id))} />)}
+        {prepaid > 0 && <Tile label={t("Packages & vouchers sold")} value={mad(prepaid)} />}
         <Tile label={t("Discounts")} value={mad(paid.reduce((n, x) => n + x.discountCents, 0))} />
       </div>
 

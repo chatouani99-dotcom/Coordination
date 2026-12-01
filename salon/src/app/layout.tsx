@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { currentStaff } from "@/lib/auth";
+import { Pwa } from "@/components/pwa";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -12,7 +13,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const me = await currentStaff();
   return (
     <html lang={me?.locale ?? "fr"}>
-      <body className="min-h-dvh bg-bg">{children}</body>
+      <body className="min-h-dvh bg-bg">{children}<Pwa /></body>
     </html>
   );
 }
