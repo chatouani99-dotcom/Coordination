@@ -38,7 +38,7 @@ After a schema change: `npm run db:generate`.
 
 ## Online
 
-Live on `https://velours.mondesignweb.com` (Hostinger Business, Node.js 22, database `u552693503_velours`); the first address `immense-mediumblue-raven-64.hostingersite.com` still answers.
+Live on `https://velours.mondesignweb.com` (Hostinger Business, Node.js 22, database `u552693503_velours`); the temporary name the site was created with (`immense-mediumblue-raven-64.hostingersite.com`) redirects there; Hostinger still uses that name as the site's identifier for builds.
 New version: upload `git archive --format=zip -o app.zip HEAD:salon` to the site's `public_html`, start a Node.js build (type `next`), then call `GET /api/setup` with `SETUP_SECRET`. That call backs the database up first, then applies pending migrations; if the backup fails nothing is changed.
 
 ## Backups
