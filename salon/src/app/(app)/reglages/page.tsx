@@ -95,6 +95,14 @@ export default async function Reglages() {
               <label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" name="needsConfirmation" defaultChecked={s.booking.needsConfirmation} className="h-5 w-5" />{t("The desk confirms each request")}</label>
               <label className="label mt-2">{t("Notice needed (minutes)")}<input name="leadMinutes" type="number" min={0} defaultValue={s.booking.leadMinutes} className="field num mt-1" /></label>
               <label className="label mt-2">{t("Bookable up to (days ahead)")}<input name="daysAhead" type="number" min={1} max={180} defaultValue={s.booking.daysAhead} className="field num mt-1" /></label>
+              <label className="label mt-3">{t("Bookings added by masters")}
+                <select name="mastersBooking" defaultValue={s.booking.masters} className="field mt-1">
+                  <option value="direct">{t("Direct, in her own free slots")}</option>
+                  <option value="approval">{t("The desk confirms each one")}</option>
+                  <option value="off">{t("Not allowed")}</option>
+                </select>
+              </label>
+              <p className="mt-1 text-[13px] text-muted">{t("A master only books for herself, in a free slot of her working hours. She cannot move, change or cancel an appointment.")}</p>
               {s.booking.enabled && <p className="mt-2 text-[13px] break-all">{t("Link for Instagram and WhatsApp")} : <strong className="select-all">https://{host}/reserver</strong></p>}
             </div>
           </div>

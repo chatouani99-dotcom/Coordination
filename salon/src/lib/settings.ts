@@ -11,7 +11,8 @@ export type Settings = {
   payments: { methods: ("cash" | "card" | "transfer")[] };
   discountLimitPct: number;
   loyalty: { enabled: boolean; pointsPer10Mad: number; pointValueCents: number; minRedeem: number };
-  booking: { enabled: boolean; leadMinutes: number; daysAhead: number; needsConfirmation: boolean };
+  // `masters`: may a master add appointments in her own column — straight away, as a request the desk confirms, or not at all.
+  booking: { enabled: boolean; leadMinutes: number; daysAhead: number; needsConfirmation: boolean; masters: "direct" | "approval" | "off" };
   // Dirham centimes given for one unit of each foreign currency; 0 means the currency is not accepted.
   currencies: { EUR: number; USD: number; GBP: number };
   security: { salonCodeHash: string | null };
@@ -24,7 +25,7 @@ export const DEFAULTS: Settings = {
   payments: { methods: ["cash"] },
   discountLimitPct: 10,
   loyalty: { enabled: false, pointsPer10Mad: 1, pointValueCents: 100, minRedeem: 50 },
-  booking: { enabled: false, leadMinutes: 120, daysAhead: 30, needsConfirmation: true },
+  booking: { enabled: false, leadMinutes: 120, daysAhead: 30, needsConfirmation: true, masters: "direct" },
   // About 2 % under the Bank Al-Maghrib reference of late November 2026, so changing the notes costs the salon nothing.
   currencies: { EUR: 1070, USD: 975, GBP: 1275 },
   security: { salonCodeHash: null },

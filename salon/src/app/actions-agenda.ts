@@ -6,7 +6,7 @@ import { db } from "@/db";
 import { appointments, services, staff, APPT_STATUS, type ApptItem } from "@/db/schema";
 import { audit, phone, refuse, run, upsertClient, type Result } from "@/lib/action-kit";
 import { newId } from "@/lib/crypto";
-import { isDay } from "@/lib/format";
+import { isDay, salonDay } from "@/lib/format";
 import { isDesk } from "@/lib/policy";
 import { overlapsBusy } from "@/lib/availability";
 import { dayPicture, placementProblem, PROBLEM_TEXT } from "@/lib/schedule";
@@ -28,7 +28,14 @@ const apptInput = z.object({
 export async function saveAppointment(input: z.input<typeof apptInput>): Promise<Result> {
   return run(async (me) => {
     const v = apptInput.parse(input);
-    const { hours } = await getSettings();
+    const { hours, booking } = await getSettings();
+    // A master may add an appointment, within limits: a new one, for herself, from today on, and never against her hours or a break.
+    const byMaster = !isDesk(me.role);
+    if (byMaster) {
+      if (me.role !== "master" || booking.masters === "off") refuse("Not allowed.");
+      if (v.id || v.masterId !== me.id) refuse("Not allowed.");
+      if (v.day < salonDay()) refuse("This day is already past.");
+    }
     return db.transaction(async (tx): Promise<Result | void> => {
       // Lock the master's row so two desks cannot book the same slot at the same moment.
       const [m] = await tx.select({ id: staff.id }).from(staff).where(and(eq(staff.id, v.masterId), eq(staff.role, "master"), eq(staff.active, true))).for("update");
@@ -43,6 +50,7 @@ export async function saveAppointment(input: z.input<typeof apptInput>): Promise
       }
       if (overlapsBusy(v.startMin, v.durationMin, others)) refuse(PROBLEM_TEXT.busy);
       const problem = placementProblem(v.startMin, v.durationMin, pic.window, pic.blocks, others);
+      if (problem && byMaster) refuse(PROBLEM_TEXT[problem]);
       if (problem && !v.force) return { error: `FORCE:${PROBLEM_TEXT[problem]}` };
       const svc = await tx.select().from(services).where(inArray(services.id, v.serviceIds));
       if (svc.length !== new Set(v.serviceIds).size) refuse("Unknown service.");
@@ -54,9 +62,13 @@ export async function saveAppointment(input: z.input<typeof apptInput>): Promise
         if (!old) refuse("Appointment not found.");
         if (old.ticketId) refuse("Already paid: this appointment can no longer be changed.");
         await tx.update(appointments).set(row).where(eq(appointments.id, v.id));
-      } else await tx.insert(appointments).values({ id: newId(), ...row, createdBy: me.id });
+      } else {
+        const id = newId();
+        await tx.insert(appointments).values({ id, ...row, createdBy: me.id, status: byMaster && booking.masters === "approval" ? "pending" : "booked" });
+        if (byMaster) await audit(tx, me.id, "appointment.by_master", "appointment", id, { client: v.clientName, day: v.day, startMin: v.startMin });
+      }
     });
-  }, "desk", "saveAppointment").then((r) => { revalidatePath("/agenda"); return r; });
+  }, "any", "saveAppointment").then((r) => { revalidatePath("/agenda"); return r; });
 }
 
 /** Moves an appointment to another time, day or master, keeping its client and services. */

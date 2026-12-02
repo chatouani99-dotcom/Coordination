@@ -27,6 +27,10 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
   const range = agendaRange(s.hours);
   const salon = title(s.salon.name);
 
+  // A master may add appointments in her own column when the salon allows it (Settings).
+  const canBook = desk || (me.role === "master" && s.booking.masters !== "off");
+  const team = new Map((await db.select({ id: staff.id, name: staff.name, role: staff.role }).from(staff)).map((x) => [x.id, x]));
+  const addedBy = (id: string | null) => { const x = id ? team.get(id) : undefined; return x?.role === "master" ? x.name : null; };
   const masters = (await db.select({ id: staff.id, name: staff.name, color: staff.color }).from(staff)
     .where(and(eq(staff.role, "master"), eq(staff.active, true))).orderBy(asc(staff.createdAt), asc(staff.name)))
     .filter((m) => desk || m.id === me.id);
@@ -81,7 +85,7 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
   const appts = (await db.select().from(appointments).where(and(eq(appointments.day, day), ne(appointments.status, "cancelled"))).orderBy(asc(appointments.startMin)))
     // A master sees her own column only, and never the clients' phone numbers.
     .filter((a) => desk || a.masterId === me.id)
-    .map((a) => ({ id: a.id, day: a.day, startMin: a.startMin, durationMin: a.durationMin, masterId: a.masterId, clientName: a.clientName, clientPhone: desk ? a.clientPhone : null, items: a.items, status: a.status, note: a.note, ticketId: a.ticketId, online: a.source === "online" }));
+    .map((a) => ({ id: a.id, day: a.day, startMin: a.startMin, durationMin: a.durationMin, masterId: a.masterId, clientName: a.clientName, clientPhone: desk ? a.clientPhone : null, items: a.items, status: a.status, note: a.note, ticketId: a.ticketId, online: a.source === "online", by: addedBy(a.createdBy) }));
   const svc = await db.select({ id: services.id, category: services.category, name: services.name, priceCents: services.priceCents, durationMin: services.durationMin, variablePrice: services.variablePrice })
     .from(services).where(eq(services.active, true)).orderBy(asc(services.sort));
   const pics = await dayPicture(db, day, s.hours, masters.map((m) => m.id));
@@ -107,11 +111,11 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
       {nav("/agenda?")}
       {desk && (pending.length > 0 || toRemind.length > 0) && (
         <Requests
-          pending={pending.map((a) => ({ id: a.id, label: `${dayLabel(a.day, INTL[me.locale])} ${hhmm(a.startMin)} · ${a.clientName} · ${name(a.masterId)}`, detail: a.items.map((i) => i.name).join(" + "), phone: a.clientPhone,
+          pending={pending.map((a) => ({ id: a.id, label: `${dayLabel(a.day, INTL[me.locale])} ${hhmm(a.startMin)} · ${a.clientName} · ${name(a.masterId)}`, by: addedBy(a.createdBy), detail: a.items.map((i) => i.name).join(" + "), phone: a.clientPhone,
             confirm: waLink(a.clientPhone, confirmText(salon, a.clientName, a.day, a.startMin)), decline: waLink(a.clientPhone, declineText(salon, a.clientName, a.day, a.startMin)) }))}
           reminders={toRemind.map((a) => ({ id: a.id, label: `${hhmm(a.startMin)} · ${a.clientName} · ${name(a.masterId)}`, link: waLink(a.clientPhone, reminderText(salon, a.clientName, a.day, a.startMin)) }))} />
       )}
-      <AgendaGrid key={day} day={day} nowMin={day === today ? salonMinutes() : null} range={range} masters={masters} appts={appts} services={svc} avail={avail} desk={desk} prefill={prefill} />
+      <AgendaGrid key={day} day={day} nowMin={day === today ? salonMinutes() : null} range={range} masters={masters} appts={appts} services={svc} avail={avail} desk={desk} book={canBook} approval={!desk && s.booking.masters === "approval"} prefill={prefill} />
     </>
   );
 }

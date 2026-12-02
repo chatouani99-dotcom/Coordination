@@ -16,7 +16,7 @@ type Span = { from: number; to: number };
 type Avail = { masterId: string; window: Span | null; blocks: (Span & { label: string | null })[] };
 type Appt = {
   id: string; day: string; startMin: number; durationMin: number; masterId: string; clientName: string; clientPhone: string | null;
-  items: ApptItem[]; status: ApptStatus; note: string | null; ticketId: number | null; online: boolean;
+  items: ApptItem[]; status: ApptStatus; note: string | null; ticketId: number | null; online: boolean; by: string | null;
 };
 type Draft = { id?: string; masterId: string; startMin: number; durationMin: number | null; clientName: string; clientPhone: string; serviceIds: string[]; note: string };
 export type Prefill = { clientName: string; clientPhone: string; serviceIds: string[]; masterId: string | null };
@@ -27,8 +27,8 @@ const STATUS_LABEL: Record<ApptStatus, string> = { booked: "Booked", arrived: "A
 /** "FORCE:reason" means the desk may book anyway (outside hours, over a break); anything else is a plain refusal. */
 const forceReason = (r: Result) => (r.error?.startsWith("FORCE:") ? r.error.slice(6) : null);
 
-export function AgendaGrid({ day, nowMin, range, masters, appts, services, avail, desk, prefill }: {
-  day: string; nowMin: number | null; range: Span; masters: Master[]; appts: Appt[]; services: Svc[]; avail: Avail[]; desk: boolean; prefill: Prefill | null;
+export function AgendaGrid({ day, nowMin, range, masters, appts, services, avail, desk, book, approval, prefill }: {
+  day: string; nowMin: number | null; range: Span; masters: Master[]; appts: Appt[]; services: Svc[]; avail: Avail[]; desk: boolean; book: boolean; approval: boolean; prefill: Prefill | null;
 }) {
   const t = useT();
   const router = useRouter();
@@ -87,7 +87,7 @@ export function AgendaGrid({ day, nowMin, range, masters, appts, services, avail
   const tapSlot = (masterId: string, s: number) => (moving ? move(moving, masterId, s) : setDraft(blank(masterId, s)));
   return (
     <>
-      {desk && !moving && <button className="btn btn-primary mb-3" onClick={() => setDraft(blank(masters[0].id, nextSlot))}>+ {t("New appointment")}</button>}
+      {book && !moving && <button className="btn btn-primary mb-3" onClick={() => setDraft(blank(masters[0].id, nextSlot))}>+ {t("New appointment")}</button>}
       {moving && (
         <div className="sticky top-14 z-20 mb-3 flex flex-wrap items-center gap-3 rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-white">
           <span className="flex-1">{t("Tap the new time for {name}", { name: moving.clientName })}</span>
@@ -116,7 +116,7 @@ export function AgendaGrid({ day, nowMin, range, masters, appts, services, avail
                   {shaded.map((b, i) => (
                     <div key={i} className="pointer-events-none absolute inset-x-0 overflow-hidden bg-sunk px-2 pt-1 text-[11.5px] text-muted" style={{ top: px(b.from - range.from), height: px(b.to - b.from) }}>{b.label}</div>
                   ))}
-                  {slots.map((s) => desk
+                  {slots.map((s) => book
                     ? <button key={s} data-slot={s} data-master={m.id} aria-label={`${m.name} ${hhmm(s)}`} onClick={() => tapSlot(m.id, s)}
                         className={`absolute inset-x-0 cursor-pointer border-line hover:bg-brand-soft/70 ${s % 60 === 0 ? "border-t" : "border-t border-dashed"}`} style={{ top: px(s - range.from), height: ROW }} />
                     : <div key={s} className={`absolute inset-x-0 border-line ${s % 60 === 0 ? "border-t" : "border-t border-dashed"}`} style={{ top: px(s - range.from), height: ROW }} />)}
@@ -137,6 +137,7 @@ export function AgendaGrid({ day, nowMin, range, masters, appts, services, avail
                         <span className="mt-0.5 flex flex-wrap gap-1">
                           {a.status !== "booked" && <span className={`pill !px-1.5 !py-0 ${a.status === "arrived" ? "bg-ok-soft text-ok" : a.status === "noshow" ? "bg-crit-soft text-crit" : a.status === "pending" ? "bg-warn-soft text-warn" : "bg-sunk text-muted"}`}>{a.ticketId ? `✓ ${t("Paid")}` : t(STATUS_LABEL[a.status])}</span>}
                           {a.online && <span className="pill bg-surface !px-1.5 !py-0 text-muted">{t("online")}</span>}
+                          {a.by && <span className="pill bg-surface !px-1.5 !py-0 text-muted">+ {a.by}</span>}
                         </span>
                       </button>
                     );
@@ -148,7 +149,7 @@ export function AgendaGrid({ day, nowMin, range, masters, appts, services, avail
         </div>
       </div>
       {ghost && <div className="pointer-events-none fixed z-50 rounded-lg bg-brand px-3 py-1.5 text-sm font-semibold text-white shadow-lg" style={{ left: ghost.x + 12, top: ghost.y + 12 }}>{ghost.label}</div>}
-      {draft && <BookingDialog day={day} draft={draft} range={range} masters={masters} services={services} onClose={() => setDraft(null)} />}
+      {draft && <BookingDialog day={day} draft={draft} range={range} masters={masters} services={services} approval={approval} onClose={() => setDraft(null)} />}
       {open && <DetailDialog a={open} master={masters.find((m) => m.id === open.masterId)} services={services} desk={desk} onClose={() => setOpenId(null)}
         onMove={() => { setOpenId(null); setError(""); setMoving(open); }}
         onEdit={() => { setOpenId(null); setDraft({ id: open.id, masterId: open.masterId, startMin: open.startMin, durationMin: open.durationMin, clientName: open.clientName, clientPhone: open.clientPhone ?? "", serviceIds: open.items.map((i) => i.serviceId), note: open.note ?? "" }); }} />}
@@ -162,7 +163,7 @@ export function AgendaGrid({ day, nowMin, range, masters, appts, services, avail
   );
 }
 
-function BookingDialog({ day, draft, range, masters, services, onClose }: { day: string; draft: Draft; range: Span; masters: Master[]; services: Svc[]; onClose: () => void }) {
+function BookingDialog({ day, draft, range, masters, services, approval, onClose }: { day: string; draft: Draft; range: Span; masters: Master[]; services: Svc[]; approval: boolean; onClose: () => void }) {
   const t = useT();
   const [d, setD] = useState(draft);
   const [error, setError] = useState("");
@@ -254,6 +255,7 @@ function BookingDialog({ day, draft, range, masters, services, onClose }: { day:
       </div>
       <label className="label mt-3" htmlFor="b-note">{t("Note")}</label>
       <input id="b-note" className="field" value={d.note} onChange={(e) => setD({ ...d, note: e.target.value })} />
+      {approval && <p className="mt-3 rounded-lg bg-warn-soft px-3 py-2 text-sm">{t("The desk will confirm this booking.")}</p>}
       {error && <p role="alert" className="mt-3 rounded-lg bg-crit-soft px-3 py-2 text-sm font-semibold text-crit">{t(error)}</p>}
       {why && (
         <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-warn-soft px-3 py-2 text-sm font-semibold text-warn">
@@ -278,7 +280,7 @@ function DetailDialog({ a, master, services, desk, onClose, onEdit, onMove }: { 
   const paid = !!a.ticketId, waiting = a.status === "pending";
   return (
     <Dialog title={a.clientName} onClose={onClose}>
-      <p className="num text-sm text-muted">{hhmm(a.startMin)} – {hhmm(a.startMin + a.durationMin)} · {master?.name} · {paid ? t("Paid") : t(STATUS_LABEL[a.status])}{a.online ? ` · ${t("online")}` : ""}</p>
+      <p className="num text-sm text-muted">{hhmm(a.startMin)} – {hhmm(a.startMin + a.durationMin)} · {master?.name} · {paid ? t("Paid") : t(STATUS_LABEL[a.status])}{a.online ? ` · ${t("online")}` : ""}{a.by ? ` · ${t("Added by {name}", { name: a.by })}` : ""}</p>
       {a.clientPhone && <p className="num mt-1 text-sm">{a.clientPhone}</p>}
       <ul className="mt-3 divide-y divide-line rounded-lg border border-line">
         {a.items.map((i, n) => <li key={n} className="flex justify-between gap-3 px-3 py-2 text-sm"><span>{i.name}</span><span className="num text-muted">{mad(i.priceCents)}</span></li>)}

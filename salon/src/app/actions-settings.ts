@@ -46,14 +46,14 @@ export async function saveRules(_: Result, fd: FormData): Promise<Result> {
     if (!methods.length) refuse("Keep at least one payment method.");
     const v = z.object({
       discountLimitPct: int(0, 100), loyaltyEnabled: flag, pointsPer10Mad: int(1, 100), pointValue: money, minRedeem: int(0, 100000),
-      bookingEnabled: flag, leadMinutes: int(0, 10080), daysAhead: int(1, 180), needsConfirmation: flag,
+      bookingEnabled: flag, leadMinutes: int(0, 10080), daysAhead: int(1, 180), needsConfirmation: flag, mastersBooking: z.enum(["direct", "approval", "off"]),
       rateEUR: money, rateUSD: money, rateGBP: money,
     }).parse(f);
     await saveSetting("currencies", { EUR: v.rateEUR, USD: v.rateUSD, GBP: v.rateGBP });
     await saveSetting("payments", { methods });
     await saveSetting("discountLimitPct", v.discountLimitPct);
     await saveSetting("loyalty", { enabled: v.loyaltyEnabled, pointsPer10Mad: v.pointsPer10Mad, pointValueCents: v.pointValue, minRedeem: v.minRedeem });
-    await saveSetting("booking", { enabled: v.bookingEnabled, leadMinutes: v.leadMinutes, daysAhead: v.daysAhead, needsConfirmation: v.needsConfirmation });
+    await saveSetting("booking", { enabled: v.bookingEnabled, leadMinutes: v.leadMinutes, daysAhead: v.daysAhead, needsConfirmation: v.needsConfirmation, masters: v.mastersBooking });
     await audit(db, me.id, "settings.update", "settings", "rules", { methods, ...v });
     revalidatePath("/", "layout");
   }, "admin");
