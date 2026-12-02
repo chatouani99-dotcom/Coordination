@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "civil-engineer": {
+      "commit": "7fa810500a29c8917bace3faddda70f1758e28eb",
+      "computedHash": "b8a06569d0328c7fabd283c21d9676ab96785198de5677f96e2325449b7867f0",
+      "skillPath": "skills/civil-engineer/SKILL.md",
+      "source": "stanfish06/skillquarium",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
