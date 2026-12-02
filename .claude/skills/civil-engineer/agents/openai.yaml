@@ -1,4 +1,4 @@
 interface:
-  display_name: "Civil Engineer"
-  short_description: "Invoke this skill explicitly when needed."
+  display_name: "Ingénieur Génie Civil (Maroc)"
+  short_description: "Génie civil selon les normes marocaines (BAEL, RPS 2000, DTU, NV65)."
   default_prompt: "Use $civil-engineer for this task."
