@@ -141,7 +141,7 @@ export function TicketBuilder({ admin, drawerOpen, rules, services, products, pa
     leaveIfSignedOut(r);
     if (r.error === "ADMIN_PIN") { setNeedPin(true); setError(""); return; }
     if (r.error) { setError(r.error); setApprover((a) => ({ ...a, pin: "" })); return; }
-    router.push(`/recu/${r.id}?print=1`);
+    router.push(`/recu?id=${r.id}&print=1`);
   });
 
   const cats = [...new Set((tab === "service" ? services : products).map((x) => x.category))];

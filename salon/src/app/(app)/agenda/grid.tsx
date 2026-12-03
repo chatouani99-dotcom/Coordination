@@ -309,7 +309,7 @@ function DetailDialog({ a, master, services, desk, onClose, onEdit, onMove }: { 
           {confirm && <button className="btn col-span-2 border-crit bg-crit text-white" disabled={pending} onClick={() => act(() => setAppointmentStatus(a.id, confirm), true)}>{confirm === "noshow" ? t("Confirm no-show") : t("Confirm cancellation")}</button>}
         </div>
       )}
-      {paid && desk && <Link href={`/recu/${a.ticketId}`} className="btn mt-4 w-full">{t("See receipt")} #{a.ticketId}</Link>}
+      {paid && desk && <Link href={`/recu?id=${a.ticketId}`} className="btn mt-4 w-full">{t("See receipt")} #{a.ticketId}</Link>}
     </Dialog>
   );
 }

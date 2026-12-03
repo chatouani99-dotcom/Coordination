@@ -28,7 +28,7 @@ export function PrintButton({ label, auto, raw, labels }: { label: string; auto:
     if (!auto || done.current) return;
     done.current = true;
     // Drop ?print=1 so a refresh or the back button does not print a second copy.
-    window.history.replaceState(null, "", window.location.pathname);
+    const u = new URL(window.location.href); u.searchParams.delete("print"); window.history.replaceState(null, "", u.pathname + u.search);
     setTimeout(() => { void print(m, false); }, 300);
   }, [auto]); // eslint-disable-line react-hooks/exhaustive-deps
   const choose = (m: PrintMode) => { setMode(m); saveMode(m); setNote(""); };

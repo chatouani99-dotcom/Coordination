@@ -201,7 +201,7 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
               <tr key={x.id} className={x.status === "void" ? "text-muted line-through" : ""}>
                 <td className="num">{x.id}</td><td className="num">{timeLabel(x.createdAt)}</td><td>{x.clientName ?? "—"}</td><td>{name(x.cashierId)}</td>
                 <td className="num text-right">{x.discountCents ? mad(x.discountCents) : ""}</td><td className="num text-right font-semibold">{mad(x.totalCents)}</td>
-                <td className="text-right no-underline"><Link href={`/recu/${x.id}`} className="btn btn-sm">{t("Receipt")}</Link></td>
+                <td className="text-right no-underline"><Link href={`/recu?id=${x.id}`} className="btn btn-sm">{t("Receipt")}</Link></td>
               </tr>
             ))}
             {!dayTickets.length && <tr><td colSpan={7} className="!py-5 text-muted">{t("No ticket yet.")}</td></tr>}
