@@ -76,7 +76,7 @@ export function receiptBytes(r: ReceiptData): Uint8Array {
 export type PaySheetData = {
   salon: string; name: string; period: string;
   lines: { day: string; name: string; qty: number; amount: string }[];
-  count: number; revenue: string; pct: number; commission: string; paid?: string; remaining?: string;
+  count: number; revenue: string; pct: number; commission: string; tips?: string; total?: string; paid?: string; remaining?: string;
 };
 
 /** A master's pay sheet on the receipt roll: every paid line, the commission, what was already handed over, two signatures. */
@@ -94,6 +94,7 @@ export function paySheetBytes(p: PaySheetData): Uint8Array {
   rule();
   text(row("Prestations", String(p.count))); text(row("Chiffre d'affaires MAD", p.revenue));
   bold(true); text(row(`Commission (${p.pct}%) MAD`, p.commission)); bold(false);
+  if (p.tips !== undefined) { text(row("Pourboires MAD", p.tips)); bold(true); text(row("Total a verser MAD", p.total ?? "")); bold(false); }
   if (p.paid !== undefined) { text(row("Deja verse MAD", p.paid)); bold(true); text(row("Reste a verser MAD", p.remaining ?? "0")); bold(false); }
   cmd(0x0a, 0x0a, 0x0a); text(row("Signature salon", `Recu par ${p.name}`)); 
   cmd(0x0a, 0x0a, 0x0a, GS, 0x56, 66, 0);

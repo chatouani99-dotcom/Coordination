@@ -160,5 +160,15 @@ export const MIGRATIONS: { tag: string; statements: string[] }[] = [
       "-- The drawer of that day was closed expecting those 800 MAD in cash: it expected 1 200 and 400 were counted.\n-- With the two transfers out of the cash, it should have held 400, which is what was counted.\nUPDATE cash_sessions SET expected_cents = 40000\n  WHERE id = 'efdbaa92-0aa7-4a6b-9250-4432cc1bbd49' AND expected_cents = 120000 AND counted_cents = 40000 AND closed_at IS NOT NULL\n    AND (SELECT COUNT(*) FROM payments WHERE id IN ('f5c86826-70ae-4715-8488-00e2cca92f6e', '4a16413e-52d0-417d-9551-bf92edcd5ee2') AND method = 'transfer') = 2;",
       "INSERT INTO audit_log (id, staff_id, action, entity, entity_id, data)\n  SELECT UUID(), NULL, 'ticket.corrected', 'ticket', CAST(ticket_id AS CHAR), JSON_OBJECT('note', 'Payment corrected at the owner''s request: bank transfer, not cash')\n  FROM payments p WHERE p.id IN ('f5c86826-70ae-4715-8488-00e2cca92f6e', '4a16413e-52d0-417d-9551-bf92edcd5ee2') AND p.method = 'transfer'\n    AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.action = 'ticket.corrected' AND a.entity = 'ticket' AND a.entity_id = CAST(p.ticket_id AS CHAR));"
     ]
+  },
+  {
+    "tag": "0010_tips",
+    "statements": [
+      "CREATE TABLE `tips` (\n\t`id` varchar(36) NOT NULL,\n\t`ticket_id` int NOT NULL,\n\t`staff_id` varchar(36) NOT NULL,\n\t`amount_cents` int NOT NULL,\n\t`method` enum('cash','card','transfer') NOT NULL,\n\t`drawer_cents` int NOT NULL DEFAULT 0,\n\t`created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,\n\tCONSTRAINT `tips_id` PRIMARY KEY(`id`)\n);",
+      "ALTER TABLE `tips` ADD CONSTRAINT `tips_ticket_id_tickets_id_fk` FOREIGN KEY (`ticket_id`) REFERENCES `tickets`(`id`) ON DELETE cascade ON UPDATE no action;",
+      "ALTER TABLE `tips` ADD CONSTRAINT `tips_staff_id_staff_id_fk` FOREIGN KEY (`staff_id`) REFERENCES `staff`(`id`) ON DELETE no action ON UPDATE no action;",
+      "CREATE INDEX `tips_ticket` ON `tips` (`ticket_id`);",
+      "CREATE INDEX `tips_staff` ON `tips` (`staff_id`);"
+    ]
   }
 ];

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { asc, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { cashMovements, cashSessions, payments, staff, ticketLines, tickets } from "@/db/schema";
+import { cashMovements, cashSessions, payments, staff, ticketLines, tickets, tips } from "@/db/schema";
 import { requireStaff } from "@/lib/auth";
 import { expectedCash, openSession } from "@/lib/cash";
 import { addDays, dayLabel, isDay, mad, salonDay, timeLabel } from "@/lib/format";
@@ -34,14 +34,18 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
   const lines = ids.length ? await db.select().from(ticketLines).where(inArray(ticketLines.ticketId, ids)) : [];
   const pays = ids.length ? await db.select().from(payments).where(inArray(payments.ticketId, ids)) : [];
 
+  const tipRows = ids.length ? await db.select().from(tips).where(inArray(tips.ticketId, ids)) : [];
+  const tipsOf = (staffId: string) => tipRows.filter((x) => x.staffId === staffId).reduce((n, x) => n + x.amountCents, 0);
+  const tipTotal = tipRows.reduce((n, x) => n + x.amountCents, 0);
+
   // A ticket discount is shared between its lines in proportion, so each master's figure is what was really paid for her work.
   const nets = netByLine(paid, lines);
   const net = (l: (typeof lines)[number]) => nets.get(l.id) ?? 0;
-  const perMaster = team.filter((s) => s.role === "master").map((m) => {
+  const perMaster = team.filter((s) => s.role === "master" || tipsOf(s.id) > 0).map((m) => {
     const mine = lines.filter((l) => l.masterId === m.id);
     const revenue = mine.reduce((n, l) => n + net(l), 0);
-    return { ...m, count: mine.reduce((n, l) => n + l.qty, 0), revenue, commission: Math.round((revenue * m.commissionPct) / 100), lines: mine };
-  });
+    return { ...m, count: mine.reduce((n, l) => n + l.qty, 0), revenue, commission: Math.round((revenue * m.commissionPct) / 100), tips: tipsOf(m.id), lines: mine };
+  }).sort((a, b) => Number(b.role === "master") - Number(a.role === "master"));
   const nav = (
     <div className="mb-4 flex flex-wrap items-center gap-2">
       <h1 className="h1 mr-auto capitalize">{dayLabel(day, INTL[me.locale])}</h1>
@@ -52,7 +56,7 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
   );
 
   if (!desk) {
-    const mine = perMaster.find((m) => m.id === me.id);
+    const mine = perMaster.find((m) => m.id === me.id) ?? null;
     return (
       <>
         {nav}
@@ -60,6 +64,7 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
           <Tile label={t("My services")} value={String(mine?.count ?? 0)} />
           <Tile label={t("My revenue")} value={`${mad(mine?.revenue ?? 0)} MAD`} />
           {!!mine?.commissionPct && <Tile label={`${t("My commission")} (${mine.commissionPct}%)`} value={`${mad(mine.commission)} MAD`} />}
+          {!!mine?.tips && <Tile label={t("My tips")} value={`${mad(mine.tips)} MAD`} />}
         </div>
         <ul className="card mt-4 divide-y divide-line sm:max-w-md">
           {(mine?.lines ?? []).map((l) => <li key={l.id} className="flex justify-between gap-3 px-3 py-2 text-sm"><span>{l.qty > 1 ? `${l.qty} × ` : ""}{l.name}</span><span className="num">{mad(net(l))}</span></li>)}
@@ -84,10 +89,10 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
   const dm = day.slice(5).split("-").reverse().join("/"), dmy = day.split("-").reverse().join("/");
   const owed = new Map(await Promise.all(perMaster.map(async (m) => {
     const done = await commissionPaid(m.id, day, day);
-    const left = Math.max(0, m.commission - done.paid);
+    const left = Math.max(0, m.commission + m.tips - done.paid);
     const sheet = Buffer.from(paySheetBytes({
       salon: "VELOURS DE MOSCOU", name: m.name, period: `${dmy} - ${dmy}`, lines: m.lines.map((l) => ({ day: dm, name: l.name, qty: l.qty, amount: mad(net(l)) })),
-      count: m.count, revenue: mad(m.revenue), pct: m.commissionPct, commission: mad(m.commission), paid: done.paid ? mad(done.paid) : undefined, remaining: mad(left),
+      count: m.count, revenue: mad(m.revenue), pct: m.commissionPct, commission: mad(m.commission), tips: m.tips ? mad(m.tips) : undefined, total: mad(m.commission + m.tips), paid: done.paid ? mad(done.paid) : undefined, remaining: mad(left),
     })).toString("base64");
     return [m.id, { paid: done.paid, left, blocked: done.straddling.length > 0, sheet }] as const;
   })));
@@ -101,6 +106,7 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
         <Tile label={t("Tickets")} value={String(paid.length)} />
         {METHODS.filter((m) => (methods as string[]).includes(m.id) || by(m.id) > 0).map((m) => <Tile key={m.id} label={t(m.label)} value={mad(by(m.id))} />)}
         {prepaid > 0 && <Tile label={t("Packages & vouchers sold")} value={mad(prepaid)} />}
+        {tipTotal > 0 && <Tile label={t("Tips")} value={mad(tipTotal)} />}
         <Tile label={t("Discounts")} value={mad(paid.reduce((n, x) => n + x.discountCents, 0))} />
       </div>
 
@@ -108,18 +114,18 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
         <section className="card overflow-x-auto">
           <h2 className="eyebrow px-3 pt-3">{t("By master")}</h2>
           <table className="tbl mt-1">
-            <thead><tr><th>{t("Master")}</th><th className="!text-right">{t("Services")}</th><th className="!text-right">{t("Revenue")}</th><th className="!text-right">{t("Commission")}</th></tr></thead>
+            <thead><tr><th>{t("Master")}</th><th className="!text-right">{t("Services")}</th><th className="!text-right">{t("Revenue")}</th><th className="!text-right">{t("Commission")}</th><th className="!text-right">{t("Tips")}</th></tr></thead>
             <tbody>
               {perMaster.map((m) => (
                 <tr key={m.id}><td><span className="mr-2 inline-block h-2.5 w-2.5 rounded-full" style={{ background: m.color }} />{m.name}</td>
                   <td className="num text-right">{m.count}</td><td className="num text-right font-semibold">{mad(m.revenue)}</td>
-                  <td className="num text-right">{m.commissionPct ? `${mad(m.commission)} (${m.commissionPct}%)` : "—"}</td></tr>
+                  <td className="num text-right">{m.commissionPct ? `${mad(m.commission)} (${m.commissionPct}%)` : "—"}</td><td className="num text-right">{m.tips ? mad(m.tips) : "—"}</td></tr>
               )).flatMap((row, i) => {
                 // Under each master with a commission: what was handed over, and the button that takes the rest out of the drawer.
                 const m = perMaster[i], o = owed.get(m.id)!;
-                if (!m.commission && !o.paid) return [row];
+                if (!m.commission && !m.tips && !o.paid) return [row];
                 return [row, (
-                  <tr key={`${m.id}-pay`}><td colSpan={4} className="!pt-0">
+                  <tr key={`${m.id}-pay`}><td colSpan={5} className="!pt-0">
                     <div className="flex flex-wrap items-center justify-end gap-2 text-[13px]">
                       {o.paid > 0 && <span className="num font-semibold text-ok">✓ {t("Already paid")} {mad(o.paid)}</span>}
                       {o.blocked ? <span className="text-muted">{t("Paid on a pay sheet covering several days.")}</span>
@@ -135,7 +141,7 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
                   </td></tr>
                 )];
               })}
-              <tr><td>{t("Products")}</td><td /><td className="num text-right font-semibold">{mad(productSales)}</td><td /></tr>
+              <tr><td>{t("Products")}</td><td /><td className="num text-right font-semibold">{mad(productSales)}</td><td /><td /></tr>
             </tbody>
           </table>
         </section>
@@ -151,6 +157,7 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
                 <dt className="text-muted">{t("Opened by")}</dt><dd className="text-right">{name(current.openedBy)} · {current.day !== day ? `${current.day} ` : ""}{timeLabel(current.openedAt)}</dd>
                 <dt className="text-muted">{t("Starting float")}</dt><dd className="text-right">{mad(current.floatCents)}</dd>
                 <dt className="text-muted">{t("Cash sales")}</dt><dd className="text-right">{mad(live.cashSales)}</dd>
+                {live.cashTips > 0 && <><dt className="text-muted">{t("Tips left in cash")}</dt><dd className="text-right">{mad(live.cashTips)}</dd></>}
                 <dt className="text-muted">{t("Money in / out")}</dt><dd className="text-right">{mad(live.movements)}</dd>
                 <dt className="font-bold">{t("Should be in the drawer")}</dt><dd className="text-right text-base font-bold">{mad(live.expected)} MAD</dd>
                 {Object.entries(live.foreign).map(([c, n]) => <Fragment key={c}><dt className="font-bold">{t("and in {currency}", { currency: c })}</dt><dd className="text-right text-base font-bold">{mad(n)} {CURRENCY_SIGN[c]}</dd></Fragment>)}
@@ -174,11 +181,12 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
               <div><label className="label" htmlFor="float">{t("Starting float")} (MAD)</label><input id="float" name="float" required inputMode="decimal" className="field num !w-36" defaultValue="0" /></div>
               <button className="btn btn-primary">{t("Open the drawer")}</button>
             </ActionForm>
-          ) : <p className="text-sm text-muted">{t("The drawer was not opened that day.")}</p>}
+          ) : !sessions.length && <p className="text-sm text-muted">{t("The drawer was not opened that day.")}</p>}
           {sessions.filter((s) => s.closedAt).map((s) => {
             const diff = (s.countedCents ?? 0) - (s.expectedCents ?? 0);
             return (
               <div key={s.id} className="num mt-3 rounded-lg bg-sunk px-3 py-2 text-sm">
+                <div>{t("Opened by")} {name(s.openedBy)} · {timeLabel(s.openedAt)} — {t("Starting float")} <strong>{mad(s.floatCents)} MAD</strong></div>
                 {t("Closed by")} {name(s.closedBy)} · {timeLabel(s.closedAt!)} — {t("expected")} {mad(s.expectedCents ?? 0)}, {t("counted")} {mad(s.countedCents ?? 0)}{" "}
                 <span className={`pill ${diff === 0 ? "bg-ok-soft text-ok" : "bg-crit-soft text-crit"}`}>{diff === 0 ? "✓" : `${diff > 0 ? "+" : ""}${mad(diff)}`}</span>
                 {Object.entries(s.foreign ?? {}).map(([c, f]) => (
@@ -200,7 +208,7 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
             {dayTickets.map((x) => (
               <tr key={x.id} className={x.status === "void" ? "text-muted line-through" : ""}>
                 <td className="num">{x.id}</td><td className="num">{timeLabel(x.createdAt)}</td><td>{x.clientName ?? "—"}</td><td>{name(x.cashierId)}</td>
-                <td className="num text-right">{x.discountCents ? mad(x.discountCents) : ""}</td><td className="num text-right font-semibold">{mad(x.totalCents)}</td>
+                <td className="num text-right">{x.discountCents ? mad(x.discountCents) : ""}</td><td className="num text-right font-semibold">{mad(x.totalCents)}{tipRows.filter((y) => y.ticketId === x.id).map((y) => <div key={y.id} className="text-[12px] font-normal text-muted">+ {mad(y.amountCents)} {t("Tip").toLowerCase()} {name(y.staffId)}</div>)}</td>
                 <td className="text-right no-underline"><Link href={`/recu?id=${x.id}`} className="btn btn-sm">{t("Receipt")}</Link></td>
               </tr>
             ))}

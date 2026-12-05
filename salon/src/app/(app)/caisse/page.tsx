@@ -42,7 +42,7 @@ export default async function Caisse({ searchParams }: { searchParams: Promise<{
         services={svc.map((x) => ({ id: x.id, category: x.category, name: x.name, priceCents: x.priceCents, variablePrice: x.variablePrice }))}
         products={prods.map((p) => ({ id: p.id, category: p.category, name: p.name, priceCents: p.priceCents, qty: p.qty }))}
         packages={pkgs.map((p) => ({ id: p.id, name: p.name, sessions: p.sessions, priceCents: p.priceCents, service: svc.find((x) => x.id === p.serviceId)?.name ?? "" }))}
-        masters={team.filter((m) => m.role === "master")} admins={team.filter((m) => isAdmin(m.role)).map((m) => ({ id: m.id, name: m.name }))}
+        masters={team.filter((m) => m.role === "master")} team={team.map((m) => ({ id: m.id, name: m.name }))} admins={team.filter((m) => isAdmin(m.role)).map((m) => ({ id: m.id, name: m.name }))}
         appt={appt ? { id: appt.id, clientName: appt.clientName, clientPhone: appt.clientPhone ?? "", masterId: appt.masterId, serviceIds: appt.items.map((i) => i.serviceId) } : null} />
     </>
   );

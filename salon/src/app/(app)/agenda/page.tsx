@@ -13,7 +13,8 @@ import { weekdayOf } from "@/lib/availability";
 import { AgendaGrid, type Prefill } from "./grid";
 import { Requests } from "./requests";
 
-const title = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
+// "VELOURS DE MOSCOU" as it reads in a sentence: "Velours de Moscou".
+const title = (s: string) => s.toLowerCase().split(" ").map((w, i) => (i > 0 && ["de", "du", "des", "la", "le", "et", "&"].includes(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(" ");
 
 export default async function Agenda({ searchParams }: { searchParams: Promise<{ d?: string; v?: string; rebook?: string }> }) {
   const me = await requireStaff();
@@ -112,8 +113,8 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
       {desk && (pending.length > 0 || toRemind.length > 0) && (
         <Requests
           pending={pending.map((a) => ({ id: a.id, label: `${dayLabel(a.day, INTL[me.locale])} ${hhmm(a.startMin)} · ${a.clientName} · ${name(a.masterId)}`, by: addedBy(a.createdBy), detail: a.items.map((i) => i.name).join(" + "), phone: a.clientPhone,
-            confirm: waLink(a.clientPhone, confirmText(salon, a.clientName, a.day, a.startMin)), decline: waLink(a.clientPhone, declineText(salon, a.clientName, a.day, a.startMin)) }))}
-          reminders={toRemind.map((a) => ({ id: a.id, label: `${hhmm(a.startMin)} · ${a.clientName} · ${name(a.masterId)}`, link: waLink(a.clientPhone, reminderText(salon, a.clientName, a.day, a.startMin)) }))} />
+            confirm: waLink(a.clientPhone, confirmText(salon, a.clientName, a.day, a.startMin, s.salon.mapUrl)), decline: waLink(a.clientPhone, declineText(salon, a.clientName, a.day, a.startMin)) }))}
+          reminders={toRemind.map((a) => ({ id: a.id, label: `${hhmm(a.startMin)} · ${a.clientName} · ${name(a.masterId)}`, link: waLink(a.clientPhone, reminderText(salon, a.day, a.startMin, s.salon.mapUrl)) }))} />
       )}
       <AgendaGrid key={day} day={day} nowMin={day === today ? salonMinutes() : null} range={range} masters={masters} appts={appts} services={svc} avail={avail} desk={desk} book={canBook} approval={!desk && s.booking.masters === "approval"} prefill={prefill} />
     </>

@@ -48,6 +48,7 @@ export default async function Reglages() {
           <label className="label col-span-2">{t("Address")}<input name="address" defaultValue={s.salon.address} className="field mt-1" /></label>
           <label className="label">{t("Phone")}<input name="phone" type="tel" defaultValue={s.salon.phone} className="field num mt-1" /></label>
           <label className="label">{t("WhatsApp number")}<input name="whatsapp" type="tel" defaultValue={s.salon.whatsapp} placeholder="2126…" className="field num mt-1" /></label>
+          <label className="label col-span-2">{t("Google Maps link (sent with appointment messages)")}<input name="mapUrl" type="url" defaultValue={s.salon.mapUrl} placeholder="https://maps.app.goo.gl/…" className="field mt-1" /></label>
           <label className="label col-span-2">{t("Last line of the receipt")}<input name="receiptFooter" defaultValue={s.salon.receiptFooter} className="field mt-1" /></label>
           <p className="col-span-2 text-[13px] text-muted">{t("Printed on every receipt and shown on the online booking page.")}</p>
           <button className="btn btn-primary col-span-2 sm:col-span-1">{t("Save")}</button>

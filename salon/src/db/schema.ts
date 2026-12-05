@@ -166,6 +166,19 @@ export const payments = mysqlTable("payments", {
   changeCents: int("change_cents"),
 }, (t) => [index("pay_ticket").on(t.ticketId)]);
 
+// A tip left by a client on a ticket, for one person of the team. It is not salon revenue: the salon holds it
+// until it is handed over with her pay. `drawerCents` is what the tip put into the drawer in dirhams
+// (the whole tip for dirham cash, less when foreign notes covered part of it, nothing for card or transfer).
+export const tips = mysqlTable("tips", {
+  id: id().primaryKey(),
+  ticketId: int("ticket_id").notNull().references(() => tickets.id, { onDelete: "cascade" }),
+  staffId: id("staff_id").notNull().references(() => staff.id),
+  amountCents: int("amount_cents").notNull(),
+  method: mysqlEnum("method", MONEY_METHODS).notNull(),
+  drawerCents: int("drawer_cents").notNull().default(0),
+  createdAt: now(),
+}, (t) => [index("tips_ticket").on(t.ticketId), index("tips_staff").on(t.staffId)]);
+
 export const products = mysqlTable("products", {
   id: id().primaryKey(),
   category: varchar("category", { length: 80 }).notNull(),

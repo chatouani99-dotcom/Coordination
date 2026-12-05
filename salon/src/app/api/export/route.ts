@@ -27,12 +27,12 @@ export async function GET(req: Request) {
     { name: "Lignes", widths: [8, 12, 12, 36, 6, 12, 12, 14],
       header: ["Ticket", "Date", "Type", "Désignation", "Qté", "Prix unitaire", "Net après remise", "Prestataire"],
       rows: r.lines.map((l) => [l.ticketId, l.day, KIND[l.kind] ?? l.kind, l.name, l.qty, m(l.unitCents), m(l.net), name(l.masterId)]) },
-    { name: "Prestataires", widths: [18, 12, 14, 14, 14],
-      header: ["Prestataire", "Prestations", "Chiffre d'affaires", "Commission %", "Commission"],
-      rows: r.masters.map((x) => [x.name, x.count, m(x.revenue), x.commissionPct, m(x.commission)]) },
+    { name: "Prestataires", widths: [18, 12, 14, 14, 14, 14, 14],
+      header: ["Prestataire", "Prestations", "Chiffre d'affaires", "Commission %", "Commission", "Pourboires", "Total à verser"],
+      rows: r.masters.map((x) => [x.name, x.count, m(x.revenue), x.commissionPct, m(x.commission), m(x.tips), m(x.commission + x.tips)]) },
     { name: "Résumé", widths: [34, 16],
       header: ["Période", `${from} → ${to}`],
-      rows: [["Chiffre d'affaires (prestations + produits)", m(r.revenue)], ["Encaissé (espèces, carte, virement)", m(r.collected)], ["Tickets payés", r.count], ["Ticket moyen", m(r.average)],
+      rows: [["Chiffre d'affaires (prestations + produits)", m(r.revenue)], ["Encaissé (espèces, carte, virement)", m(r.collected)], ["Pourboires (hors chiffre d'affaires)", m(r.tips)], ["Tickets payés", r.count], ["Ticket moyen", m(r.average)],
         ["Remises accordées", m(r.discounts)], ["Forfaits et bons vendus", m(r.prepaidSold)], ["Tickets annulés", r.voided], ["Nouvelles clientes", r.newClients], ["Absences", r.appointments.noShow]] },
   ]);
   return new Response(new Uint8Array(file), { headers: {

@@ -6,7 +6,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import {
   appointments, clientPackages, clients, loyaltyMoves, packages, payments, products, services, staff, stockMovements,
-  ticketLines, tickets, vouchers, CURRENCIES, LINE_KINDS, MONEY_METHODS,
+  ticketLines, tickets, tips, vouchers, CURRENCIES, LINE_KINDS, MONEY_METHODS,
 } from "@/db/schema";
 import { audit, fields, phone, refuse, run, upsertClient, type Result } from "@/lib/action-kit";
 import { checkPin, currentStaff } from "@/lib/auth";
@@ -37,6 +37,8 @@ const ticketInput = z.object({
   // Foreign notes handed over for the cash part of the ticket. The rate is the salon's, read on the server.
   tender: z.object({ currency: z.enum(CURRENCIES), foreignCents: z.number().int().min(1).max(100_000_00) }).nullable(),
   pointsUsed: z.number().int().min(0).max(1_000_000),
+  // A tip on top of the ticket, for one person of the team.
+  tip: z.object({ staffId: z.string().uuid(), amountCents: z.number().int().min(1).max(1_000_000), method: z.enum(MONEY_METHODS) }).nullable().default(null),
   approver: z.object({ staffId: z.string().uuid(), pin: z.string() }).nullable(),
 });
 
@@ -48,7 +50,10 @@ export async function createTicket(input: z.input<typeof ticketInput>): Promise<
     for (const m of MONEY_METHODS) if (v.pay[m] > 0 && !s.payments.methods.includes(m)) refuse("This payment method is not accepted.");
     if (v.pointsUsed > 0 && !s.loyalty.enabled) refuse("Loyalty points are not enabled.");
     const rate = v.tender ? s.currencies[v.tender.currency] : 0;
-    if (v.tender && (!rate || v.pay.cash <= 0)) refuse("This currency is not accepted.");
+    if (v.tip && !s.payments.methods.includes(v.tip.method)) refuse("This payment method is not accepted.");
+    // Cash to take from the client: the cash part of the ticket and a tip left in cash.
+    const tipCash = v.tip?.method === "cash" ? v.tip.amountCents : 0, cashDue = v.pay.cash + tipCash;
+    if (v.tender && (!rate || cashDue <= 0)) refuse("This currency is not accepted.");
 
     // The same ticket sent again (retry after a lost connection, double tap): answer with the one already recorded.
     const [already] = await db.select({ id: tickets.id }).from(tickets).where(eq(tickets.clientKey, v.clientKey));
@@ -143,6 +148,7 @@ export async function createTicket(input: z.input<typeof ticketInput>): Promise<
       }
       const earned = s.loyalty.enabled && client ? pointsFor(dueNow - pointsValue, s.loyalty.pointsPer10Mad) : 0;
 
+      if (v.tip && !(await tx.select({ id: staff.id }).from(staff).where(and(eq(staff.id, v.tip.staffId), eq(staff.active, true)))).length) refuse("Choose who the tip is for.");
       let apptId: string | null = null;
       if (v.appointmentId) {
         const [a] = await tx.select({ id: appointments.id, ticketId: appointments.ticketId }).from(appointments).where(eq(appointments.id, v.appointmentId)).for("update");
@@ -155,18 +161,26 @@ export async function createTicket(input: z.input<typeof ticketInput>): Promise<
       });
       const ticketId = res.insertId;
       await tx.insert(ticketLines).values(named.map((l) => ({ id: newId(), ticketId, kind: l.kind, refId: l.refId, name: l.name, qty: l.qty, unitCents: l.unitCents, masterId: l.masterId, clientPackageId: l.clientPackageId })));
+      let tipDrawer = tipCash;
       const pays: (typeof payments.$inferInsert)[] = MONEY_METHODS.filter((m) => v.pay[m] > 0 && !(m === "cash" && v.tender)).map((m) => ({ id: newId(), ticketId, method: m, amountCents: v.pay[m] }));
       if (v.tender) {
         // The notes cover what they are worth; the change, or what is still missing, is in dirhams.
-        const t = foreignTender(v.tender.foreignCents, rate, v.pay.cash);
-        pays.push({ id: newId(), ticketId, method: "cash", amountCents: t.covers, currency: v.tender.currency, foreignCents: v.tender.foreignCents, rateCents: rate, changeCents: t.change });
-        if (t.stillDue > 0) pays.push({ id: newId(), ticketId, method: "cash", amountCents: t.stillDue });
+        // They pay the ticket first, then the tip: the payment rows never hold more than the ticket's cash part.
+        const t = foreignTender(v.tender.foreignCents, rate, cashDue);
+        const onTicket = Math.min(t.covers, v.pay.cash);
+        pays.push({ id: newId(), ticketId, method: "cash", amountCents: onTicket, currency: v.tender.currency, foreignCents: v.tender.foreignCents, rateCents: rate, changeCents: t.change });
+        if (v.pay.cash > onTicket) pays.push({ id: newId(), ticketId, method: "cash", amountCents: v.pay.cash - onTicket });
+        tipDrawer = t.stillDue - (v.pay.cash - onTicket);
         await audit(tx, me.id, "ticket.foreign_cash", "ticket", ticketId, { currency: v.tender.currency, foreignCents: v.tender.foreignCents, rateCents: rate, changeCents: t.change });
       }
       if (voucherRow) pays.push({ id: newId(), ticketId, method: "voucher", amountCents: voucherPart, voucherId: voucherRow.id });
       if (pointsValue) pays.push({ id: newId(), ticketId, method: "points", amountCents: pointsValue });
       if (packagePart) pays.push({ id: newId(), ticketId, method: "package", amountCents: packagePart });
       if (pays.length) await tx.insert(payments).values(pays);
+      if (v.tip) {
+        await tx.insert(tips).values({ id: newId(), ticketId, staffId: v.tip.staffId, amountCents: v.tip.amountCents, method: v.tip.method, drawerCents: tipDrawer });
+        await audit(tx, me.id, "ticket.tip", "ticket", ticketId, { ...v.tip });
+      }
 
       for (const [pid, qty] of sold) {
         await tx.update(products).set({ qty: sql`${products.qty} - ${qty}` }).where(eq(products.id, pid));

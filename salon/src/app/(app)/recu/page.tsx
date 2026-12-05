@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { clients, payments, staff, ticketLines, tickets, vouchers } from "@/db/schema";
+import { clients, payments, staff, ticketLines, tickets, tips, vouchers } from "@/db/schema";
 import { requireDesk } from "@/lib/auth";
 import { receiptBytes } from "@/lib/escpos";
 import { mad, timeLabel } from "@/lib/format";
@@ -39,6 +39,9 @@ export default async function Receipt({ searchParams }: { searchParams: Promise<
   const payRows = pays.flatMap((p) => p.currency
     ? [{ label: `${METHOD[p.method]} ${mad(p.foreignCents ?? 0)} ${p.currency} x ${mad(p.rateCents ?? 0)}`, amount: mad(p.amountCents + (p.changeCents ?? 0)) }, ...(p.changeCents ? [{ label: "Rendu (MAD)", amount: `-${mad(p.changeCents)}` }] : [])]
     : [{ label: METHOD[p.method], amount: mad(p.amountCents) }]);
+  // A tip is shown under the payments, apart from the total: it is not part of the salon's sale.
+  const tipRows = await db.select().from(tips).where(eq(tips.ticketId, id));
+  for (const x of tipRows) payRows.push({ label: `Pourboire ${names.get(x.staffId) ?? ""} (${METHOD[x.method]})`, amount: mad(x.amountCents) });
   const raw = Buffer.from(receiptBytes({
     salon: SALON.name, tagline: SALON.tagline, address: SALON.address, phone: SALON.phone,
     number: String(tk.id).padStart(6, "0"), when: `${d}/${m}/${y} ${timeLabel(tk.createdAt)}`, cashier: names.get(tk.cashierId) ?? "", masters, client: tk.clientName ?? undefined,
@@ -46,7 +49,7 @@ export default async function Receipt({ searchParams }: { searchParams: Promise<
     subtotal: mad(tk.subtotalCents), discount: tk.discountCents ? mad(tk.discountCents) : undefined, total: mad(tk.totalCents),
     payments: payRows, voided: tk.status === "void", extra, footer: SALON.receiptFooter,
     // The drawer opens only for a fresh cash sale, not for a reprint.
-    openDrawer: wantsPrint && pays.some((p) => p.method === "cash"),
+    openDrawer: wantsPrint && (pays.some((p) => p.method === "cash") || tipRows.some((x) => x.method === "cash")),
   })).toString("base64");
 
   return (

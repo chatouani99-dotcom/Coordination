@@ -31,13 +31,13 @@ export default async function Rapports({ searchParams }: { searchParams: Promise
     // Pay sheet: one master, one period, every paid line, ready to print and sign.
     const byDay = [...new Set(sheet.lines.map((l) => l.day))].sort();
     const done = await commissionPaid(sheet.id, from, to);
-    const remaining = Math.max(0, sheet.commission - done.paid);
+    const due = sheet.commission + sheet.tips, remaining = Math.max(0, due - done.paid);
     const drawerOpen = !!(await openSession());
     const dm = (d: string) => d.slice(5).split("-").reverse().join("/");
     const raw = Buffer.from(paySheetBytes({
       salon: "VELOURS DE MOSCOU", name: sheet.name, period: `${from.split("-").reverse().join("/")} - ${to.split("-").reverse().join("/")}`,
       lines: byDay.flatMap((d) => sheet.lines.filter((l) => l.day === d).map((l) => ({ day: dm(d), name: l.name, qty: l.qty, amount: mad(l.net) }))),
-      count: sheet.count, revenue: mad(sheet.revenue), pct: sheet.commissionPct, commission: mad(sheet.commission),
+      count: sheet.count, revenue: mad(sheet.revenue), pct: sheet.commissionPct, commission: mad(sheet.commission), tips: sheet.tips ? mad(sheet.tips) : undefined, total: mad(due),
       paid: done.paid ? mad(done.paid) : undefined, remaining: mad(remaining),
     })).toString("base64");
     return (
@@ -60,13 +60,15 @@ export default async function Rapports({ searchParams }: { searchParams: Promise
             <dt>{t("Services")}</dt><dd className="text-right">{sheet.count}</dd>
             <dt>{t("Revenue")}</dt><dd className="text-right">{mad(sheet.revenue)} MAD</dd>
             <dt>{t("Commission")} ({sheet.commissionPct}%)</dt><dd className="text-right text-lg font-bold">{mad(sheet.commission)} MAD</dd>
+            {sheet.tips > 0 && <><dt>{t("Tips")} ({sheet.tipRows.length})</dt><dd className="text-right">{mad(sheet.tips)} MAD</dd>
+              <dt className="font-bold">{t("Total to pay")}</dt><dd className="text-right text-lg font-bold">{mad(due)} MAD</dd></>}
             {done.paid > 0 && <><dt>{t("Already paid")}</dt><dd className="text-right">{mad(done.paid)} MAD</dd>
               <dt className="font-bold">{t("Still to pay")}</dt><dd className="text-right text-lg font-bold">{mad(remaining)} MAD</dd></>}
           </dl>
           {done.payments.length > 0 && <ul className="num mt-2 text-[13px] text-muted">{done.payments.map((p) => <li key={p.id}>✓ {mad(-p.amountCents)} MAD — {salonDayLabel(p.createdAt)} {timeLabel(p.createdAt)} — {r.team.find((x) => x.id === p.staffId)?.name}</li>)}</ul>}
           <div className="no-print mt-4 rounded-lg border border-line p-3">
             {done.straddling.length > 0 ? <p className="text-sm font-semibold">{t("A commission payment already covers part of this period. Choose the same dates as that payment.")} ({done.straddling.map((p) => `${dm(p.payFrom!)}–${dm(p.payTo!)}`).join(", ")})</p>
-              : remaining <= 0 ? <p className="text-sm font-semibold text-ok">{sheet.commission > 0 ? t("Commission paid in full for this period.") : t("No commission to pay for this period.")}</p>
+              : remaining <= 0 ? <p className="text-sm font-semibold text-ok">{due > 0 ? t("Commission paid in full for this period.") : t("No commission to pay for this period.")}</p>
               : !drawerOpen ? <p className="text-sm font-semibold">{t("Open the drawer to pay the commission from it.")}</p>
               : <ActionForm action={payCommission} className="flex flex-wrap items-end gap-2">
                   <input type="hidden" name="staffId" value={sheet.id} /><input type="hidden" name="from" value={from} /><input type="hidden" name="to" value={to} />
@@ -100,8 +102,9 @@ export default async function Rapports({ searchParams }: { searchParams: Promise
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile label={t("Revenue")} value={`${mad(r.revenue)} MAD`} hint={t("services and products, after discounts")} strong />
         <Tile label={t("Money collected")} value={`${mad(r.collected)} MAD`} hint={t("paid by clients") + " · " + Object.entries(r.byMethod).map(([k, v]) => `${t(METHOD[k] ?? k)} ${mad(v)}`).join(" · ")} />
-        <Tile label={t("Commissions")} value={`${mad(r.commissionsDue)} MAD`} hint={`${t("Already paid")} ${mad(r.commissionsPaid)} · ${t("Still to pay")} ${mad(Math.max(0, r.commissionsDue - r.commissionsPaid))}`} />
+        <Tile label={t(r.tips > 0 ? "Commissions and tips" : "Commissions")} value={`${mad(r.commissionsDue + r.tips)} MAD`} hint={`${t("Already paid")} ${mad(r.commissionsPaid)} · ${t("Still to pay")} ${mad(Math.max(0, r.commissionsDue + r.tips - r.commissionsPaid))}`} />
         <Tile label={t("Left for the salon")} value={`${mad(r.revenue - r.commissionsDue)} MAD`} hint={t("revenue minus the masters' commissions")} />
+        {r.tips > 0 && <Tile label={t("Tips")} value={`${mad(r.tips)} MAD`} hint={t("left by clients for the team, not part of the revenue")} />}
         <Tile label={t("Tickets")} value={String(r.count)} hint={`${t("average")} ${mad(r.average)} MAD`} />
         <Tile label={t("Discounts")} value={mad(r.discounts)} hint={r.voided ? `${r.voided} ${t("cancelled tickets")}` : ""} />
         <Tile label={t("Appointments")} value={String(r.appointments.total)} hint={`${r.appointments.online} ${t("online")} · ${r.appointments.noShow} ${t("No-show")}`} />
@@ -131,12 +134,12 @@ export default async function Rapports({ searchParams }: { searchParams: Promise
         <section className="card overflow-x-auto">
           <h2 className="eyebrow px-3 pt-3">{t("By master")}</h2>
           <table className="tbl mt-1">
-            <thead><tr><th>{t("Master")}</th><th className="!text-right">{t("Services")}</th><th className="!text-right">{t("Revenue")}</th><th className="!text-right">{t("Commission")}</th><th /></tr></thead>
+            <thead><tr><th>{t("Master")}</th><th className="!text-right">{t("Services")}</th><th className="!text-right">{t("Revenue")}</th><th className="!text-right">{t("Commission")}</th><th className="!text-right">{t("Tips")}</th><th /></tr></thead>
             <tbody>
               {r.masters.map((m) => (
                 <tr key={m.id}><td><span className="mr-2 inline-block h-2.5 w-2.5 rounded-full" style={{ background: m.color }} />{m.name}</td>
                   <td className="num text-right">{m.count}</td><td className="num text-right font-semibold">{mad(m.revenue)}</td>
-                  <td className="num text-right">{m.commissionPct ? `${mad(m.commission)} (${m.commissionPct}%)` : "—"}</td>
+                  <td className="num text-right">{m.commissionPct ? `${mad(m.commission)} (${m.commissionPct}%)` : "—"}</td><td className="num text-right">{m.tips ? mad(m.tips) : "—"}</td>
                   <td className="text-right"><Link href={`/rapports?${qs}&m=${m.id}`} className="btn btn-sm">{t("Pay sheet")}</Link></td></tr>
               ))}
             </tbody>

@@ -111,12 +111,12 @@ export async function payCommission(_: Result, fd: FormData): Promise<Result> {
     const m = (await periodReport(v.from, v.to)).masters.find((x) => x.id === v.staffId) ?? refuse("Check the fields.");
     const done = await commissionPaid(v.staffId, v.from, v.to);
     if (done.straddling.length) refuse("A commission payment already covers part of this period. Choose the same dates as that payment.");
-    if (v.amount > m.commission - done.paid) refuse("This is more than the commission still owed for this period.");
+    if (v.amount > m.commission + m.tips - done.paid) refuse("This is more than the commission still owed for this period.");
     const s = await openSession() ?? refuse("The drawer is not open.");
     if (v.amount > (await expectedCash(s)).expected) refuse("There is not enough cash in the drawer.");
     const d = (x: string) => x.slice(5).split("-").reverse().join("/");
     const id = newId();
-    await db.insert(cashMovements).values({ id, sessionId: s.id, amountCents: -v.amount, reason: `Commission ${m.name} ${v.from === v.to ? d(v.from) : `${d(v.from)}-${d(v.to)}`}`, staffId: me.id, payeeId: v.staffId, payFrom: v.from, payTo: v.to });
+    await db.insert(cashMovements).values({ id, sessionId: s.id, amountCents: -v.amount, reason: `${m.tips > 0 ? (m.commission > 0 ? "Commission + pourboires" : "Pourboires") : "Commission"} ${m.name} ${v.from === v.to ? d(v.from) : `${d(v.from)}-${d(v.to)}`}`, staffId: me.id, payeeId: v.staffId, payFrom: v.from, payTo: v.to });
     await audit(db, me.id, "commission.paid", "staff", v.staffId, { amountCents: v.amount, from: v.from, to: v.to });
     revalidatePath("/journee"); revalidatePath("/rapports");
   }, "desk");

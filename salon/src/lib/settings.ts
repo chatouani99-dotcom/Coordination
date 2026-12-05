@@ -6,7 +6,7 @@ import { settings } from "@/db/schema";
 /** One day of the week in the salon's opening hours (index 0 = Sunday). */
 export type DayHours = { open: number; close: number; closed: boolean };
 export type Settings = {
-  salon: { name: string; tagline: string; address: string; phone: string; whatsapp: string; receiptFooter: string };
+  salon: { name: string; tagline: string; address: string; phone: string; whatsapp: string; receiptFooter: string; mapUrl: string };
   hours: DayHours[];
   payments: { methods: ("cash" | "card" | "transfer")[] };
   discountLimitPct: number;
@@ -20,7 +20,7 @@ export type Settings = {
 };
 const day = (closed = false): DayHours => ({ open: 600, close: 1320, closed });
 export const DEFAULTS: Settings = {
-  salon: { name: "VELOURS DE MOSCOU", tagline: "Nails & Lashes", address: "", phone: "", whatsapp: "", receiptFooter: "Merci de votre visite" },
+  salon: { name: "VELOURS DE MOSCOU", tagline: "Nails & Lashes", address: "", phone: "", whatsapp: "", receiptFooter: "Merci de votre visite", mapUrl: "https://maps.app.goo.gl/AX5oKx233gW5e6yr9" },
   hours: [day(), day(), day(), day(), day(), day(), day()],
   payments: { methods: ["cash"] },
   discountLimitPct: 10,

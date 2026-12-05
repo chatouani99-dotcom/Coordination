@@ -1,14 +1,14 @@
 import "server-only";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { cashMovements, cashSessions, payments, tickets } from "@/db/schema";
+import { cashMovements, cashSessions, payments, tickets, tips } from "@/db/schema";
 
 export async function openSession() {
   const [s] = await db.select().from(cashSessions).where(isNull(cashSessions.closedAt)).limit(1);
   return s ?? null;
 }
 /**
- * What the drawer should hold. Dirhams: float + cash sales + money added − money taken out.
+ * What the drawer should hold. Dirhams: float + cash sales + tips left in cash + money added − money taken out.
  * A sale paid with foreign notes puts those notes in the drawer and takes the change out of the dirhams,
  * so foreign currencies are counted apart, each in its own unit.
  */
@@ -25,5 +25,9 @@ export async function expectedCash(session: { id: string; floatCents: number }) 
     else cashSales += r.amount;
   }
   const movements = Number(moves.n);
-  return { cashSales, movements, expected: session.floatCents + cashSales + movements, foreign };
+  // Tips left in cash wait in the drawer until they are handed over with the pay.
+  const [tp] = await db.select({ n: sql<string>`coalesce(sum(${tips.drawerCents}),0)` }).from(tips).innerJoin(tickets, eq(tickets.id, tips.ticketId))
+    .where(and(eq(tickets.cashSessionId, session.id), eq(tickets.status, "paid")));
+  const cashTips = Number(tp.n);
+  return { cashSales, cashTips, movements, expected: session.floatCents + cashSales + cashTips + movements, foreign };
 }

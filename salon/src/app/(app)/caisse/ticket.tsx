@@ -19,8 +19,8 @@ type Line = { key: number; kind: LineKind; refId: string; name: string; qty: num
 const LABEL: Record<Money, string> = { cash: "Cash", card: "Card", transfer: "Transfer" };
 let seq = 1;
 
-export function TicketBuilder({ admin, drawerOpen, rules, services, products, packages, masters, admins, appt }: {
-  admin: boolean; drawerOpen: boolean; rules: Rules; services: Svc[]; products: Prod[]; packages: Pkg[]; masters: Person[]; admins: Person[];
+export function TicketBuilder({ admin, drawerOpen, rules, services, products, packages, masters, team, admins, appt }: {
+  admin: boolean; drawerOpen: boolean; rules: Rules; services: Svc[]; products: Prod[]; packages: Pkg[]; masters: Person[]; team: Person[]; admins: Person[];
   appt: { id: string; clientName: string; clientPhone: string; masterId: string; serviceIds: string[] } | null;
 }) {
   const t = useT();
@@ -37,6 +37,9 @@ export function TicketBuilder({ admin, drawerOpen, rules, services, products, pa
   const [method, setMethod] = useState<Money>(rules.methods[0]);
   const [split, setSplit] = useState<Record<Money, string> | null>(null);
   const [given, setGiven] = useState("");
+  const [tip, setTip] = useState("");
+  const [tipFor, setTipFor] = useState("");
+  const [tipMethod, setTipMethod] = useState<Money>(rules.methods.includes("cash") ? "cash" : rules.methods[0]);
   const [cur, setCur] = useState<"MAD" | Currency>("MAD");
   const accepted = CURRENCIES.filter((c) => rules.currencies[c] > 0);
   const [voucherCode, setVoucherCode] = useState("");
@@ -83,13 +86,17 @@ export function TicketBuilder({ admin, drawerOpen, rules, services, products, pa
     : { cash: 0, card: 0, transfer: 0, [method]: toCollect };
   const paidSum = pay.cash + pay.card + pay.transfer;
   const givenCents = parseMad(given || "0") ?? 0;
+  // A tip comes on top of the ticket. Unless someone else is chosen it is for the master who did the work.
+  const tipCents = Math.max(0, parseMad(tip || "0") ?? 0);
+  const tipTo = tipFor || lines.find((l) => l.kind === "service" && l.masterId)?.masterId || "";
+  const cashDue = pay.cash + (tipMethod === "cash" ? tipCents : 0);
   // Foreign notes: worth their value at the salon's rate; change, or what is still missing, is in dirhams.
-  const tender = cur !== "MAD" && givenCents > 0 && pay.cash > 0 ? foreignTender(givenCents, rules.currencies[cur], pay.cash) : null;
-  const change = tender ? tender.change : givenCents - pay.cash;
+  const tender = cur !== "MAD" && givenCents > 0 && cashDue > 0 ? foreignTender(givenCents, rules.currencies[cur], cashDue) : null;
+  const change = tender ? tender.change : givenCents - cashDue;
   const noMaster = lines.some((l) => l.kind === "service" && !l.masterId);
   const needsPhone = lines.some((l) => l.kind === "package") && clientPhone.replace(/\D/g, "").length < 9;
   // No sale without an open drawer: otherwise the money taken would belong to no cash count.
-  const ready = drawerOpen && lines.length > 0 && !noMaster && !needsPhone && paidSum === toCollect;
+  const ready = drawerOpen && lines.length > 0 && !noMaster && !needsPhone && paidSum === toCollect && (tipCents === 0 || !!tipTo);
   // How many of each item are on the ticket, shown on the catalogue so a tap is never a guess.
   const picked = (kind: LineKind, refId: string) => lines.filter((l) => l.kind === kind && l.refId === refId && !l.clientPackageId).reduce((n, l) => n + l.qty, 0);
   const takeOne = (kind: LineKind, refId: string) => setLines((ls) => {
@@ -137,6 +144,7 @@ export function TicketBuilder({ admin, drawerOpen, rules, services, products, pa
       discountCents: disc, clientName, clientPhone, appointmentId: appt?.id ?? null, pay,
       voucher: voucher && voucherPart > 0 ? { code: voucher.code, amountCents: voucherPart } : null, pointsUsed,
       tender: tender && cur !== "MAD" ? { currency: cur, foreignCents: givenCents } : null, approver: withApprover ? approver : null,
+      tip: tipCents > 0 ? { staffId: tipTo, amountCents: tipCents, method: tipMethod } : null,
     }), true);
     leaveIfSignedOut(r);
     if (r.error === "ADMIN_PIN") { setNeedPin(true); setError(""); return; }
@@ -301,7 +309,26 @@ export function TicketBuilder({ admin, drawerOpen, rules, services, products, pa
             </div>
           ) : <button className="mt-2 cursor-pointer text-[13px] font-semibold text-brand underline" onClick={() => setSplit({ cash: "", card: "", transfer: "" })}>{t("Split between several payment methods")}</button>}
         </>) : <p className="mt-3 text-sm font-semibold text-muted">{t(rules.methods[0] === "cash" ? "Payment in cash" : LABEL[rules.methods[0]])}</p>}
-        {pay.cash > 0 && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-sm">
+          <label htmlFor="t-tip" className="text-muted">{t("Tip")}</label>
+          <span className="flex flex-wrap items-center justify-end gap-1.5">
+            <input id="t-tip" inputMode="decimal" className="num h-9 w-20 rounded-lg border border-line px-2 text-right" placeholder="0" value={tip} onChange={(e) => setTip(e.target.value)} />
+            {tipCents > 0 && (<>
+              <select aria-label={t("Tip for")} value={tipTo} onChange={(e) => setTipFor(e.target.value)} className={`h-9 rounded-lg border px-1.5 text-[13px] ${tipTo ? "border-line" : "border-crit text-crit"}`}>
+                <option value="">{t("Tip for")}…</option>
+                {team.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              </select>
+              {rules.methods.length > 1 && (
+                <select aria-label={t("Tip paid by")} value={tipMethod} onChange={(e) => setTipMethod(e.target.value as Money)} className="h-9 rounded-lg border border-line px-1.5 text-[13px]">
+                  {rules.methods.map((m) => <option key={m} value={m}>{t(LABEL[m])}</option>)}
+                </select>
+              )}
+            </>)}
+          </span>
+          {tipCents > 0 && !tipTo && <p className="basis-full text-right text-[13px] font-semibold text-crit">{t("Choose who the tip is for.")}</p>}
+          {tipCents > 0 && <p className="num basis-full text-right text-[13px] font-semibold">{t("Ticket + tip")}: {mad(toCollect + tipCents)} MAD</p>}
+        </div>
+        {cashDue > 0 && (
           <div className="mt-2 space-y-1.5 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label htmlFor="t-given" className="text-muted">{t("Cash received")}</label>
@@ -322,7 +349,7 @@ export function TicketBuilder({ admin, drawerOpen, rules, services, products, pa
         {noMaster && <p className="mt-3 text-[13px] font-semibold text-crit">{t("Choose the master for each service.")}</p>}
         {needsPhone && <p className="mt-3 text-[13px] font-semibold text-crit">{t("A package needs the client's phone number.")}</p>}
         {!drawerOpen && <p className="mt-3 text-[13px] font-semibold text-crit">{t("The cash drawer is not open.")} <Link href="/journee" className="underline">{t("Open it")}</Link></p>}
-        <button className="btn btn-primary mt-3 h-14 w-full text-base" disabled={!ready || pending} onClick={() => submit(false)}>{pending ? "…" : `${t("Pay and print")} · ${mad(toCollect)} MAD`}</button>
+        <button className="btn btn-primary mt-3 h-14 w-full text-base" disabled={!ready || pending} onClick={() => submit(false)}>{pending ? "…" : `${t("Pay and print")} · ${mad(toCollect + tipCents)} MAD`}</button>
       </aside>
 
       {/* On a phone the ticket sits below the catalogue: this bar keeps its count and total in sight. */}

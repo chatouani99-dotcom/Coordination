@@ -17,6 +17,7 @@ export async function saveSalon(_: Result, fd: FormData): Promise<Result> {
     const v = z.object({
       name: z.string().trim().min(1).max(60), tagline: z.string().trim().max(60), address: z.string().trim().max(120),
       phone: z.string().trim().max(40), whatsapp: z.string().trim().max(20).transform((x) => x.replace(/\D/g, "")), receiptFooter: z.string().trim().max(120),
+      mapUrl: z.string().trim().max(200).refine((x) => !x || /^https:\/\/\S+$/.test(x)),
     }).parse(fields(fd));
     await saveSetting("salon", v);
     await audit(db, me.id, "settings.update", "settings", "salon");

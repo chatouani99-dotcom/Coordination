@@ -12,12 +12,15 @@ export function waNumber(phone: string | null | undefined): string | null {
 }
 export const waLink = (phone: string | null | undefined, text: string) => { const n = waNumber(phone); return n ? `https://wa.me/${n}?text=${encodeURIComponent(text)}` : null; };
 
-const frDate = (day: string) => new Intl.DateTimeFormat("fr-FR", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }).format(new Date(`${day}T12:00:00Z`));
-const hm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, "0")}h${String(min % 60).padStart(2, "0")}`;
+// Messages to clients are in English: the salon's clients come from many countries.
+const enDate = (day: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "long" }).format(new Date(`${day}T12:00:00Z`));
+const hm = (min: number) => { const h = Math.floor(min / 60); return `${h % 12 || 12}:${String(min % 60).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`; };
+const where = (mapUrl: string) => (mapUrl ? `\n\nThis is our location: ${mapUrl}` : "");
 
-export const confirmText = (salon: string, name: string, day: string, startMin: number) =>
-  `Bonjour ${name}, votre rendez-vous chez ${salon} est confirmé ${frDate(day)} à ${hm(startMin)}. À bientôt !`;
+export const confirmText = (salon: string, name: string, day: string, startMin: number, mapUrl = "") =>
+  `Hello ${name},\n\nThis is ${salon}. Your appointment is confirmed for ${enDate(day)} at ${hm(startMin)}.\n\nThank you, and we look forward to welcoming you! 🌸${where(mapUrl)}`;
 export const declineText = (salon: string, name: string, day: string, startMin: number) =>
-  `Bonjour ${name}, nous sommes désolées : le créneau du ${frDate(day)} à ${hm(startMin)} chez ${salon} n'est plus disponible. Répondez-nous pour choisir un autre horaire.`;
-export const reminderText = (salon: string, name: string, day: string, startMin: number) =>
-  `Bonjour ${name}, petit rappel : votre rendez-vous chez ${salon} est ${frDate(day)} à ${hm(startMin)}. Répondez à ce message en cas d'empêchement.`;
+  `Hello ${name},\n\nThis is ${salon}. We are sorry: the time you asked for, ${enDate(day)} at ${hm(startMin)}, is no longer available.\n\nPlease reply to this message to choose another time. Thank you! 🌸`;
+/** Sent the day before, to the appointments of the next day. */
+export const reminderText = (salon: string, day: string, startMin: number, mapUrl = "") =>
+  `Hello,\n\nThis is ${salon}. I’m reaching out regarding your appointment scheduled for ${enDate(day)} at ${hm(startMin)}.\n\nCould you please confirm your appointment?\n\nThank you, and we look forward to welcoming you! 🌸${where(mapUrl)}\nSee you tomorrow 😘`;

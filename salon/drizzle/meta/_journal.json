@@ -71,6 +71,13 @@
       "when": 1796258966542,
       "tag": "0009_transfer_tickets_7_8",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1796492381950,
+      "tag": "0010_tips",
+      "breakpoints": true
     }
   ]
 }
