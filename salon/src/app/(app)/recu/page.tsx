@@ -42,11 +42,12 @@ export default async function Receipt({ searchParams }: { searchParams: Promise<
   // A tip is shown under the payments, apart from the total: it is not part of the salon's sale.
   const tipRows = await db.select().from(tips).where(eq(tips.ticketId, id));
   for (const x of tipRows) payRows.push({ label: `Pourboire ${names.get(x.staffId) ?? ""} (${METHOD[x.method]})`, amount: mad(x.amountCents) });
+  const discountLabel = tk.kind === "gift" ? "Offert par le salon" : tk.kind === "staff" ? "Tarif équipe" : "Remise";
   const raw = Buffer.from(receiptBytes({
     salon: SALON.name, tagline: SALON.tagline, address: SALON.address, phone: SALON.phone,
     number: String(tk.id).padStart(6, "0"), when: `${d}/${m}/${y} ${timeLabel(tk.createdAt)}`, cashier: names.get(tk.cashierId) ?? "", masters, client: tk.clientName ?? undefined,
     lines: lines.map((l) => ({ name: l.name, qty: l.qty, unit: mad(l.unitCents), total: mad(l.qty * l.unitCents) })),
-    subtotal: mad(tk.subtotalCents), discount: tk.discountCents ? mad(tk.discountCents) : undefined, total: mad(tk.totalCents),
+    subtotal: mad(tk.subtotalCents), discount: tk.discountCents ? mad(tk.discountCents) : undefined, discountLabel, total: mad(tk.totalCents),
     payments: payRows, voided: tk.status === "void", extra, footer: SALON.receiptFooter,
     // The drawer opens only for a fresh cash sale, not for a reprint.
     openDrawer: wantsPrint && (pays.some((p) => p.method === "cash") || tipRows.some((x) => x.method === "cash")),
@@ -60,6 +61,7 @@ export default async function Receipt({ searchParams }: { searchParams: Promise<
         <Link href="/caisse" className="btn btn-primary flex-1">{t("New ticket")}</Link>
         <Link href="/journee" className="btn">{t("Day report")}</Link>
       </div>
+      {tk.kind !== "normal" && <p className="no-print w-full rounded-lg bg-brand-soft px-3 py-2 text-sm font-semibold">{t(tk.kind === "gift" ? "Offered by the salon" : "Team rate")} — {tk.kindNote}{tk.discountApprovedBy ? ` (${names.get(tk.discountApprovedBy)})` : ""}</p>}
       {tk.status === "void" && <p className="no-print w-full rounded-lg bg-crit-soft px-3 py-2 text-sm font-semibold text-crit">{t("Cancelled ticket")} — {tk.voidReason} ({names.get(tk.voidedBy ?? "")})</p>}
 
       {/* The receipt is always in French: it is the client's document, whatever the language of the person at the desk. */}
@@ -83,7 +85,7 @@ export default async function Receipt({ searchParams }: { searchParams: Promise<
           </div>
         ))}
         <Rule />
-        {tk.discountCents > 0 && <><Row l="Sous-total" r={mad(tk.subtotalCents)} /><Row l="Remise" r={`-${mad(tk.discountCents)}`} /></>}
+        {tk.discountCents > 0 && <><Row l="Sous-total" r={mad(tk.subtotalCents)} /><Row l={discountLabel} r={`-${mad(tk.discountCents)}`} /></>}
         <div className="flex justify-between text-[1.25em] font-bold"><span>TOTAL MAD</span><span>{mad(tk.totalCents)}</span></div>
         {payRows.map((p, i) => <Row key={i} l={p.label} r={p.amount} />)}
         {tk.status === "void" && <div className="mt-1 text-center font-bold">*** ANNULÉ ***</div>}

@@ -9,6 +9,10 @@ export const LOCALES = ["fr", "en", "ru"] as const;
 export const APPT_STATUS = ["booked", "arrived", "done", "noshow", "cancelled", "pending"] as const;
 export const PAY_METHODS = ["cash", "card", "transfer", "voucher", "package", "points"] as const;
 /** Money actually received at the desk; the others spend something the client already paid for or earned. */
+// A ticket is a normal sale, a service offered by the salon (the client pays nothing), or the team/family rate
+// (the person pays about the master's share). In the last two the master is paid on the normal price.
+export const TICKET_KINDS = ["normal", "gift", "staff"] as const;
+export type TicketKind = (typeof TICKET_KINDS)[number];
 export const MONEY_METHODS = ["cash", "card", "transfer"] as const;
 export const CURRENCIES = ["EUR", "USD", "GBP"] as const;
 export type Currency = (typeof CURRENCIES)[number];
@@ -129,6 +133,8 @@ export const tickets = mysqlTable("tickets", {
   voidedBy: id("voided_by").references(() => staff.id),
   voidReason: varchar("void_reason", { length: 200 }),
   discountApprovedBy: id("discount_approved_by").references(() => staff.id),
+  kind: mysqlEnum("kind", TICKET_KINDS).notNull().default("normal"),
+  kindNote: varchar("kind_note", { length: 200 }),
   appointmentId: id("appointment_id"),
   cashSessionId: id("cash_session_id").references(() => cashSessions.id),
   pointsEarned: int("points_earned").notNull().default(0),

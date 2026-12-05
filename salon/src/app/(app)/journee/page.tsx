@@ -8,7 +8,7 @@ import { addDays, dayLabel, isDay, mad, salonDay, timeLabel } from "@/lib/format
 import { INTL, tr } from "@/lib/i18n";
 import { isAdmin, isDesk } from "@/lib/policy";
 import { Fragment } from "react";
-import { CURRENCY_SIGN, isRevenue, netByLine } from "@/lib/money";
+import { commissionBase, CURRENCY_SIGN, isRevenue, netByLine } from "@/lib/money";
 import { getSettings } from "@/lib/settings";
 import { ActionForm } from "@/components/form";
 import { addCashMovement, closeCash, openCash, payCommission } from "../../actions";
@@ -41,10 +41,14 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
   // A ticket discount is shared between its lines in proportion, so each master's figure is what was really paid for her work.
   const nets = netByLine(paid, lines);
   const net = (l: (typeof lines)[number]) => nets.get(l.id) ?? 0;
+  // On an offered or team-rate ticket the master is paid on the normal price.
+  const bases = commissionBase(paid, lines, nets);
+  const base = (l: (typeof lines)[number]) => bases.get(l.id) ?? 0;
+  const special = paid.filter((x) => x.kind !== "normal");
   const perMaster = team.filter((s) => s.role === "master" || tipsOf(s.id) > 0).map((m) => {
     const mine = lines.filter((l) => l.masterId === m.id);
-    const revenue = mine.reduce((n, l) => n + net(l), 0);
-    return { ...m, count: mine.reduce((n, l) => n + l.qty, 0), revenue, commission: Math.round((revenue * m.commissionPct) / 100), tips: tipsOf(m.id), lines: mine };
+    const revenue = mine.reduce((n, l) => n + net(l), 0), b = mine.reduce((n, l) => n + base(l), 0);
+    return { ...m, count: mine.reduce((n, l) => n + l.qty, 0), revenue, base: b, commission: Math.round((b * m.commissionPct) / 100), tips: tipsOf(m.id), lines: mine };
   }).sort((a, b) => Number(b.role === "master") - Number(a.role === "master"));
   const nav = (
     <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -67,7 +71,7 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
           {!!mine?.tips && <Tile label={t("My tips")} value={`${mad(mine.tips)} MAD`} />}
         </div>
         <ul className="card mt-4 divide-y divide-line sm:max-w-md">
-          {(mine?.lines ?? []).map((l) => <li key={l.id} className="flex justify-between gap-3 px-3 py-2 text-sm"><span>{l.qty > 1 ? `${l.qty} × ` : ""}{l.name}</span><span className="num">{mad(net(l))}</span></li>)}
+          {(mine?.lines ?? []).map((l) => <li key={l.id} className="flex justify-between gap-3 px-3 py-2 text-sm"><span>{l.qty > 1 ? `${l.qty} × ` : ""}{l.name}</span><span className="num">{mad(base(l))}</span></li>)}
           {!mine?.lines.length && <li className="px-3 py-4 text-sm text-muted">{t("No paid service yet today.")}</li>}
         </ul>
       </>
@@ -92,8 +96,8 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
     const done = await commissionPaid(m.id, day, day);
     const left = Math.max(0, m.commission + m.tips - done.paid);
     const sheet = Buffer.from(paySheetBytes({
-      salon: "VELOURS DE MOSCOU", name: m.name, period: `${dmy} - ${dmy}`, lines: m.lines.map((l) => ({ day: dm, name: l.name, qty: l.qty, amount: mad(net(l)) })),
-      count: m.count, revenue: mad(m.revenue), pct: m.commissionPct, commission: mad(m.commission), tips: m.tips ? mad(m.tips) : undefined, total: mad(m.commission + m.tips), paid: done.paid ? mad(done.paid) : undefined, remaining: mad(left),
+      salon: "VELOURS DE MOSCOU", name: m.name, period: `${dmy} - ${dmy}`, lines: m.lines.map((l) => ({ day: dm, name: l.name + (base(l) !== net(l) ? " (offert/equipe)" : ""), qty: l.qty, amount: mad(base(l)) })),
+      count: m.count, revenue: mad(m.base), pct: m.commissionPct, commission: mad(m.commission), tips: m.tips ? mad(m.tips) : undefined, total: mad(m.commission + m.tips), paid: done.paid ? mad(done.paid) : undefined, remaining: mad(left),
     })).toString("base64");
     return [m.id, { paid: done.paid, left, blocked: done.straddling.length > 0, sheet }] as const;
   })));
@@ -108,7 +112,8 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
         {METHODS.filter((m) => (methods as string[]).includes(m.id) || by(m.id) > 0).map((m) => <Tile key={m.id} label={t(m.label)} value={mad(by(m.id))} />)}
         {prepaid > 0 && <Tile label={t("Packages & vouchers sold")} value={mad(prepaid)} />}
         {tipTotal > 0 && <Tile label={t("Tips")} value={mad(tipTotal)} />}
-        <Tile label={t("Discounts")} value={mad(paid.reduce((n, x) => n + x.discountCents, 0))} />
+        <Tile label={t("Discounts")} value={mad(paid.filter((x) => x.kind === "normal").reduce((n, x) => n + x.discountCents, 0))} />
+        {special.length > 0 && <Tile label={t("Offered / team rate")} value={String(special.length)} />}
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
@@ -208,8 +213,8 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
           <tbody>
             {dayTickets.map((x) => (
               <tr key={x.id} className={x.status === "void" ? "text-muted line-through" : ""}>
-                <td className="num">{x.id}</td><td className="num">{timeLabel(x.createdAt)}</td><td>{x.clientName ?? "—"}</td><td>{name(x.cashierId)}</td>
-                <td className="num text-right">{x.discountCents ? mad(x.discountCents) : ""}</td><td className="num text-right font-semibold">{mad(x.totalCents + tipRows.filter((y) => y.ticketId === x.id).reduce((n, y) => n + y.amountCents, 0))}</td>
+                <td className="num">{x.id}</td><td className="num">{timeLabel(x.createdAt)}</td><td>{x.clientName ?? "—"}{x.kind !== "normal" && <span className="pill ml-1.5 bg-brand-soft text-brand no-underline">{t(x.kind === "gift" ? "Offered" : "Team rate")}</span>}</td><td>{name(x.cashierId)}</td>
+                <td className="num text-right">{x.discountCents && x.kind === "normal" ? mad(x.discountCents) : ""}</td><td className="num text-right font-semibold">{mad(x.totalCents + tipRows.filter((y) => y.ticketId === x.id).reduce((n, y) => n + y.amountCents, 0))}</td>
                 <td className="text-right no-underline"><Link href={`/recu?id=${x.id}`} className="btn btn-sm">{t("Receipt")}</Link></td>
               </tr>
             ))}

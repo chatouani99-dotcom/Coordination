@@ -34,7 +34,7 @@ export type ReceiptData = {
   salon: string; tagline: string; address?: string; phone?: string;
   number: string; when: string; cashier: string; masters?: string; client?: string;
   lines: { name: string; qty: number; unit: string; total: string }[];
-  subtotal?: string; discount?: string; total: string;
+  subtotal?: string; discount?: string; discountLabel?: string; total: string;
   payments: { label: string; amount: string }[];
   voided?: boolean; openDrawer?: boolean; extra?: string[]; footer?: string;
 };
@@ -62,7 +62,7 @@ export function receiptBytes(r: ReceiptData): Uint8Array {
   rule();
   for (const l of r.lines) { text(row(l.name, l.total)); if (l.qty > 1) text(`   ${l.qty} x ${l.unit}`); }
   rule();
-  if (r.discount) { text(row("Sous-total", r.subtotal ?? "")); text(row("Remise", `-${r.discount}`)); }
+  if (r.discount) { text(row("Sous-total", r.subtotal ?? "")); text(row(r.discountLabel ?? "Remise", `-${r.discount}`)); }
   bold(true); big(true); text(row("TOTAL MAD", r.total, WIDTH / 2)); big(false); bold(false);
   for (const p of r.payments) text(row(p.label, p.amount));
   if (r.voided) { center(true); bold(true); text("*** ANNULE ***"); bold(false); center(false); }

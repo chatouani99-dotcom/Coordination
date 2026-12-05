@@ -3,7 +3,7 @@ import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
 import { db } from "@/db";
 import { appointments, cashMovements, clientPackages, clients, payments, staff, ticketLines, tickets, tips, vouchers } from "@/db/schema";
 import { addDays, salonDay } from "./format";
-import { isRevenue, netByLine } from "./money";
+import { commissionBase, isRevenue, netByLine } from "./money";
 
 /** Everything the dashboard, the pay sheet and the Excel export show for a period, computed once and the same way. */
 export async function periodReport(from: string, to: string) {
@@ -16,6 +16,9 @@ export async function periodReport(from: string, to: string) {
   const team = await db.select({ id: staff.id, name: staff.name, role: staff.role, color: staff.color, commissionPct: staff.commissionPct }).from(staff).orderBy(asc(staff.createdAt), asc(staff.name));
   const nets = netByLine(paid, lines);
   const net = (l: { id: string }) => nets.get(l.id) ?? 0;
+  const bases = commissionBase(paid, lines, nets);
+  const base = (l: { id: string }) => bases.get(l.id) ?? 0;
+  const kindOf = new Map(paid.map((t) => [t.id, t.kind]));
   const dayOf = new Map(paid.map((t) => [t.id, t.day]));
   const rev = lines.filter(isRevenue);
 
@@ -35,9 +38,9 @@ export async function periodReport(from: string, to: string) {
   // Everyone with something to be paid: masters for their work, and anyone a client left a tip for.
   const masters = team.filter((m) => m.role === "master" || lines.some((l) => l.masterId === m.id) || tipRows.some((x) => x.staffId === m.id)).map((m) => {
     const mine = lines.filter((l) => l.masterId === m.id);
-    const r = mine.reduce((n, l) => n + net(l), 0);
+    const r = mine.reduce((n, l) => n + net(l), 0), b = mine.reduce((n, l) => n + base(l), 0);
     const myTips = tipRows.filter((x) => x.staffId === m.id).map((x) => ({ ...x, day: dayOf.get(x.ticketId)! }));
-    return { ...m, count: mine.reduce((n, l) => n + l.qty, 0), revenue: r, commission: Math.round((r * m.commissionPct) / 100), tips: myTips.reduce((n, x) => n + x.amountCents, 0), tipRows: myTips, lines: mine.map((l) => ({ ...l, net: net(l), day: dayOf.get(l.ticketId)! })) };
+    return { ...m, count: mine.reduce((n, l) => n + l.qty, 0), revenue: r, base: b, commission: Math.round((b * m.commissionPct) / 100), tips: myTips.reduce((n, x) => n + x.amountCents, 0), tipRows: myTips, lines: mine.map((l) => ({ ...l, net: net(l), base: base(l), ticketKind: kindOf.get(l.ticketId)!, day: dayOf.get(l.ticketId)! })) };
   }).filter((m) => m.role === "master" || m.count > 0 || m.tips > 0);
 
   const top = (kind: string) => {
@@ -54,12 +57,18 @@ export async function periodReport(from: string, to: string) {
   // Commissions handed over for work done in the period: money that left the drawer without being a refund or a sale.
   const commissionsPaid = (await db.select().from(cashMovements)).filter((m) => m.payeeId && m.payFrom && m.payFrom >= from && m.payFrom <= to).reduce((n, m) => n - m.amountCents, 0);
   const commissionsDue = masters.reduce((n, m) => n + m.commission, 0);
+  // Services offered by the salon and team-rate tickets: how many, what was paid on them, and what they cost
+  // the salon (the masters' commission on them, less what was paid).
+  const special = paid.filter((t) => t.kind !== "normal");
+  const specialIds = new Set(special.map((t) => t.id));
+  const specialPaid = lines.filter((l) => specialIds.has(l.ticketId) && isRevenue(l)).reduce((n, l) => n + net(l), 0);
+  const specialCommission = lines.filter((l) => specialIds.has(l.ticketId) && l.masterId).reduce((n, l) => n + Math.round((base(l) * (team.find((m) => m.id === l.masterId)?.commissionPct ?? 0)) / 100), 0);
 
   return {
-    commissionsPaid, commissionsDue, tips: tipRows.reduce((n, x) => n + x.amountCents, 0), tipRows,
+    commissionsPaid, commissionsDue, special: { gifts: special.filter((t) => t.kind === "gift").length, staff: special.filter((t) => t.kind === "staff").length, paid: specialPaid, cost: specialCommission - specialPaid }, tips: tipRows.reduce((n, x) => n + x.amountCents, 0), tipRows,
     from, to, team, tickets: all, paid, lines: lines.map((l) => ({ ...l, net: net(l), day: dayOf.get(l.ticketId)! })), pays, days, masters, byMethod,
     revenue, collected, count: paid.length, average: paid.length ? Math.round(revenue / paid.length) : 0,
-    discounts: paid.reduce((n, t) => n + t.discountCents, 0), prepaidSold: lines.filter((l) => !isRevenue(l)).reduce((n, l) => n + net(l), 0),
+    discounts: paid.filter((t) => t.kind === "normal").reduce((n, t) => n + t.discountCents, 0), prepaidSold: lines.filter((l) => !isRevenue(l)).reduce((n, l) => n + net(l), 0),
     voided: all.length - paid.length, services: top("service"), products: top("product"),
     appointments: { total: appts.filter((a) => a.status !== "cancelled").length, noShow: appts.filter((a) => a.status === "noshow").length, cancelled: appts.filter((a) => a.status === "cancelled").length, online: appts.filter((a) => a.source === "online").length },
     newClients, owedVouchers: openVouchers.reduce((n, v) => n + v.balanceCents, 0), openVouchers,

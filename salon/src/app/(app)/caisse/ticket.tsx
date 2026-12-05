@@ -13,7 +13,9 @@ type Money = (typeof MONEY_METHODS)[number];
 type Svc = { id: string; category: string; name: string; priceCents: number; variablePrice: boolean };
 type Prod = { id: string; category: string; name: string; priceCents: number; qty: number };
 type Pkg = { id: string; name: string; sessions: number; priceCents: number; service: string };
-type Person = { id: string; name: string; color?: string };
+type Person = { id: string; name: string; color?: string; commissionPct?: number };
+type Kind = "normal" | "gift" | "staff";
+const KIND_LABEL: Record<Kind, string> = { normal: "Normal", gift: "Offered", staff: "Team rate" };
 type Rules = { methods: Money[]; currencies: Record<Currency, number>; discountLimitPct: number; loyalty: { enabled: boolean; pointsPer10Mad: number; pointValueCents: number; minRedeem: number } };
 type Line = { key: number; kind: LineKind; refId: string; name: string; qty: number; unitCents: number; listCents: number; variable: boolean; masterId: string | null; clientPackageId: string | null; max?: number };
 const LABEL: Record<Money, string> = { cash: "Cash", card: "Card", transfer: "Transfer" };
@@ -37,6 +39,9 @@ export function TicketBuilder({ admin, drawerOpen, rules, services, products, pa
   const [method, setMethod] = useState<Money>(rules.methods[0]);
   const [split, setSplit] = useState<Record<Money, string> | null>(null);
   const [given, setGiven] = useState("");
+  const [kind, setKind] = useState<Kind>("normal");
+  const [kindNote, setKindNote] = useState("");
+  const [staffPay, setStaffPay] = useState("");
   const [tip, setTip] = useState("");
   const [tipFor, setTipFor] = useState("");
   const [tipMethod, setTipMethod] = useState<Money>(rules.methods.includes("cash") ? "cash" : rules.methods[0]);
@@ -73,7 +78,11 @@ export function TicketBuilder({ admin, drawerOpen, rules, services, products, pa
   const subtotal = gross(lines);
   const discountable = gross(lines.filter(isDiscountable));
   const packagePart = gross(lines.filter((l) => l.clientPackageId));
-  const disc = Math.min(parseMad(discount || "0") ?? 0, discountable);
+  // Team rate: unless another amount is typed, the person pays what the masters earn on the work, and products in full.
+  const masterShare = lines.filter(isDiscountable).reduce((n, l) => n + (l.kind === "service" ? Math.round((l.qty * l.unitCents * (masters.find((m) => m.id === l.masterId)?.commissionPct ?? 0)) / 100) : l.qty * l.unitCents), 0);
+  const staffPaid = Math.min(discountable, Math.max(0, staffPay.trim() ? parseMad(staffPay) ?? masterShare : masterShare));
+  const disc = kind === "gift" ? discountable : kind === "staff" ? discountable - staffPaid : Math.min(parseMad(discount || "0") ?? 0, discountable);
+  const noReason = kind !== "normal" && kindNote.trim().length < 2;
   const total = subtotal - disc;
   const dueNow = discountable - disc;
   const pv = rules.loyalty.pointValueCents;
@@ -96,7 +105,7 @@ export function TicketBuilder({ admin, drawerOpen, rules, services, products, pa
   const noMaster = lines.some((l) => l.kind === "service" && !l.masterId);
   const needsPhone = lines.some((l) => l.kind === "package") && clientPhone.replace(/\D/g, "").length < 9;
   // No sale without an open drawer: otherwise the money taken would belong to no cash count.
-  const ready = drawerOpen && lines.length > 0 && !noMaster && !needsPhone && paidSum === toCollect && (tipCents === 0 || !!tipTo);
+  const ready = drawerOpen && lines.length > 0 && !noMaster && !needsPhone && paidSum === toCollect && (tipCents === 0 || !!tipTo) && !noReason;
   // How many of each item are on the ticket, shown on the catalogue so a tap is never a guess.
   const picked = (kind: LineKind, refId: string) => lines.filter((l) => l.kind === kind && l.refId === refId && !l.clientPackageId).reduce((n, l) => n + l.qty, 0);
   const takeOne = (kind: LineKind, refId: string) => setLines((ls) => {
@@ -144,6 +153,7 @@ export function TicketBuilder({ admin, drawerOpen, rules, services, products, pa
       discountCents: disc, clientName, clientPhone, appointmentId: appt?.id ?? null, pay,
       voucher: voucher && voucherPart > 0 ? { code: voucher.code, amountCents: voucherPart } : null, pointsUsed,
       tender: tender && cur !== "MAD" ? { currency: cur, foreignCents: givenCents } : null, approver: withApprover ? approver : null,
+      kind, kindNote: kind === "normal" ? "" : kindNote,
       tip: tipCents > 0 ? { staffId: tipTo, amountCents: tipCents, method: tipMethod } : null,
     }), true);
     leaveIfSignedOut(r);
@@ -279,6 +289,13 @@ export function TicketBuilder({ admin, drawerOpen, rules, services, products, pa
         <div className="mt-3 space-y-2 border-t border-line pt-3">
           <div className="flex items-center justify-between text-sm"><span className="text-muted">{t("Subtotal")}</span><span className="num">{mad(subtotal)}</span></div>
           <div className="flex items-center justify-between gap-2 text-sm">
+            <span className="text-muted">{t("Ticket type")}</span>
+            <span className="flex rounded-lg border border-line bg-surface p-0.5">
+              {(["normal", "gift", "staff"] as const).map((k) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={`min-h-8 cursor-pointer rounded-md px-2.5 text-[13px] font-semibold ${kind === k ? "bg-brand text-white" : "text-muted"}`}>{t(KIND_LABEL[k])}</button>)}
+            </span>
+          </div>
+          {kind === "normal" ? (<>
+          <div className="flex items-center justify-between gap-2 text-sm">
             <label htmlFor="t-disc" className="text-muted">{t("Discount")}</label>
             <span className="flex items-center gap-1.5">
               {[5, 10, 20].map((p) => <button key={p} className="btn btn-sm !min-h-8 !px-2" onClick={() => setDiscount(mad(Math.round((discountable * p) / 10000) * 100))}>{p}%</button>)}
@@ -286,6 +303,19 @@ export function TicketBuilder({ admin, drawerOpen, rules, services, products, pa
             </span>
           </div>
           {!admin && disc * 100 > discountable * rules.discountLimitPct && <p className="text-[13px] text-warn">{t("Above {pct}%: an admin PIN will be asked.", { pct: rules.discountLimitPct })}</p>}
+          </>) : (
+            <div className="space-y-2 rounded-lg bg-brand-soft p-2.5 text-sm">
+              <p className="text-[13px]">{t(kind === "gift" ? "Offered by the salon: the client pays nothing. The master is still paid on the normal price." : "Team rate: the person pays the master's share. The master is paid on the normal price.")}</p>
+              {kind === "staff" && (
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="t-staffpay">{t("Amount paid")}</label>
+                  <input id="t-staffpay" inputMode="decimal" className="num h-8 w-24 rounded-lg border border-line bg-surface px-2 text-right" placeholder={mad(masterShare)} value={staffPay} onChange={(e) => setStaffPay(e.target.value)} />
+                </div>
+              )}
+              <input aria-label={t("Reason")} placeholder={t(kind === "gift" ? "Reason (e.g. goodwill gesture)" : "For whom (e.g. Meryem, family)")} className={`field !min-h-9 ${noReason ? "!border-crit" : ""}`} value={kindNote} onChange={(e) => setKindNote(e.target.value)} />
+              {!admin && <p className="text-[13px] text-warn">{t("A manager's PIN will be asked.")}</p>}
+            </div>
+          )}
           <div className="flex items-baseline justify-between border-t border-line pt-2"><span className="text-base font-bold">{t("Total")}</span><span className="num text-2xl font-bold">{mad(total)} <span className="text-sm font-semibold text-muted">MAD</span></span></div>
           {packagePart > 0 && <div className="flex justify-between text-sm"><span className="text-muted">{t("Paid by package")}</span><span className="num">−{mad(packagePart)}</span></div>}
           {pointsPart > 0 && <div className="flex justify-between text-sm"><span className="text-muted">{t("Paid with {n} points", { n: pointsUsed })}</span><span className="num">−{mad(pointsPart)}</span></div>}
@@ -362,7 +392,7 @@ export function TicketBuilder({ admin, drawerOpen, rules, services, products, pa
 
       {needPin && (
         <Dialog title={t("Admin approval")} onClose={() => setNeedPin(false)}>
-          <p className="text-sm text-muted">{t("This discount is above the caisse limit. An admin enters their PIN.")}</p>
+          <p className="text-sm text-muted">{t(kind === "normal" ? "This discount is above the caisse limit. An admin enters their PIN." : "An offered or team-rate ticket needs a manager. An admin enters their PIN.")}</p>
           <select aria-label={t("Admin")} className="field mt-3" value={approver.staffId} onChange={(e) => setApprover({ ...approver, staffId: e.target.value })}>{admins.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
           <input aria-label="PIN" placeholder="PIN" type="password" inputMode="numeric" autoComplete="off" autoFocus className="field num mt-2" value={approver.pin} onChange={(e) => setApprover({ ...approver, pin: e.target.value.replace(/\D/g, "") })} />
           {error && <p role="alert" className="mt-3 rounded-lg bg-crit-soft px-3 py-2 text-sm font-semibold text-crit">{t(error)}</p>}

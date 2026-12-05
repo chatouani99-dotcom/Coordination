@@ -208,5 +208,12 @@ export const MIGRATIONS: { tag: string; statements: string[] }[] = [
     "statements": [
       "-- 5 December 2026: the drawer was opened with 825 MAD, what was counted the evening before (owner's correction).\n-- If it has already been closed, what it was expected to hold drops by the same 50.\nUPDATE cash_sessions SET expected_cents = IF(expected_cents IS NULL, NULL, expected_cents - 5000), float_cents = 82500\n  WHERE id = '9b8ff18e-3f52-4c44-9681-9056a4bb4df8' AND day = '2026-12-05' AND float_cents = 87500;"
     ]
+  },
+  {
+    "tag": "0015_ticket_kind",
+    "statements": [
+      "ALTER TABLE `tickets` ADD `kind` enum('normal','gift','staff') DEFAULT 'normal' NOT NULL;",
+      "ALTER TABLE `tickets` ADD `kind_note` varchar(200);"
+    ]
   }
 ];

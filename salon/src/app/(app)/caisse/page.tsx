@@ -15,7 +15,7 @@ export default async function Caisse({ searchParams }: { searchParams: Promise<{
   const t = tr(me.locale);
   const rdv = (await searchParams).rdv;
   const s = await getSettings();
-  const team = await db.select({ id: staff.id, name: staff.name, role: staff.role, color: staff.color }).from(staff).where(eq(staff.active, true)).orderBy(asc(staff.createdAt), asc(staff.name));
+  const team = await db.select({ id: staff.id, name: staff.name, role: staff.role, color: staff.color, commissionPct: staff.commissionPct }).from(staff).where(eq(staff.active, true)).orderBy(asc(staff.createdAt), asc(staff.name));
   const svc = await db.select().from(services).where(eq(services.active, true)).orderBy(asc(services.sort));
   const prods = await db.select().from(products).where(and(eq(products.active, true), eq(products.forSale, true))).orderBy(asc(products.category), asc(products.name));
   const pkgs = await db.select().from(packages).where(eq(packages.active, true)).orderBy(asc(packages.name));

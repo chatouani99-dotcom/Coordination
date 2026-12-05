@@ -6,7 +6,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import {
   appointments, clientPackages, clients, loyaltyMoves, packages, payments, products, services, staff, stockMovements,
-  ticketLines, tickets, tips, vouchers, CURRENCIES, LINE_KINDS, MONEY_METHODS,
+  ticketLines, tickets, tips, vouchers, CURRENCIES, LINE_KINDS, MONEY_METHODS, TICKET_KINDS,
 } from "@/db/schema";
 import { audit, fields, phone, refuse, run, upsertClient, type Result } from "@/lib/action-kit";
 import { checkPin, currentStaff } from "@/lib/auth";
@@ -37,6 +37,9 @@ const ticketInput = z.object({
   // Foreign notes handed over for the cash part of the ticket. The rate is the salon's, read on the server.
   tender: z.object({ currency: z.enum(CURRENCIES), foreignCents: z.number().int().min(1).max(100_000_00) }).nullable(),
   pointsUsed: z.number().int().min(0).max(1_000_000),
+  // Offered by the salon, or team rate: the reason is kept with the ticket.
+  kind: z.enum(TICKET_KINDS).default("normal"),
+  kindNote: z.string().trim().max(200).default(""),
   // A tip on top of the ticket, for one person of the team.
   tip: z.object({ staffId: z.string().uuid(), amountCents: z.number().int().min(1).max(1_000_000), method: z.enum(MONEY_METHODS) }).nullable().default(null),
   approver: z.object({ staffId: z.string().uuid(), pin: z.string() }).nullable(),
@@ -113,11 +116,13 @@ export async function createTicket(input: z.input<typeof ticketInput>): Promise<
       const discountable = sum(named.filter(isDiscountable));
       const packagePart = sum(named.filter((l) => l.clientPackageId));
       if (v.discountCents > discountable) refuse("The discount is larger than what can be discounted.");
+      if (v.kind === "gift" && v.discountCents !== discountable) refuse("An offered ticket is free: the client pays nothing.");
+      if (v.kind !== "normal" && v.kindNote.length < 2) refuse("Write why this ticket is offered or at the team rate.");
       const total = subtotal - v.discountCents;
       const dueNow = discountable - v.discountCents; // services and products the client pays for today
 
       // A cashier may discount up to the limit alone; above it an admin types their PIN on the same screen.
-      if (!admin && v.discountCents * 100 > discountable * s.discountLimitPct) {
+      if (!admin && (v.kind !== "normal" || v.discountCents * 100 > discountable * s.discountLimitPct)) {
         if (!v.approver) return { error: "ADMIN_PIN" };
         const [a] = await tx.select({ role: staff.role }).from(staff).where(eq(staff.id, v.approver.staffId));
         if (!a || !isAdmin(a.role)) refuse("Not allowed.");
@@ -157,7 +162,7 @@ export async function createTicket(input: z.input<typeof ticketInput>): Promise<
       }
       const [res] = await tx.insert(tickets).values({
         day, cashierId: me.id, clientId, clientName: v.clientName || null, subtotalCents: subtotal, discountCents: v.discountCents, totalCents: total,
-        discountApprovedBy: approvedBy, appointmentId: apptId, cashSessionId: session.id, pointsEarned: earned, clientKey: v.clientKey,
+        discountApprovedBy: approvedBy, kind: v.kind, kindNote: v.kind === "normal" ? null : v.kindNote, appointmentId: apptId, cashSessionId: session.id, pointsEarned: earned, clientKey: v.clientKey,
       });
       const ticketId = res.insertId;
       await tx.insert(ticketLines).values(named.map((l) => ({ id: newId(), ticketId, kind: l.kind, refId: l.refId, name: l.name, qty: l.qty, unitCents: l.unitCents, masterId: l.masterId, clientPackageId: l.clientPackageId })));
@@ -217,6 +222,7 @@ export async function createTicket(input: z.input<typeof ticketInput>): Promise<
         await tx.update(appointments).set({ ticketId, status: "done", ...(done.length ? { items: done } : {}) }).where(eq(appointments.id, apptId));
       }
       if (v.discountCents) await audit(tx, me.id, "ticket.discount", "ticket", ticketId, { discountCents: v.discountCents, base: discountable, approvedBy });
+      if (v.kind !== "normal") await audit(tx, me.id, `ticket.${v.kind}`, "ticket", ticketId, { note: v.kindNote, normalPrice: discountable, paid: discountable - v.discountCents, approvedBy });
       return { ok: true, id: ticketId };
     });
     revalidatePath("/", "layout");

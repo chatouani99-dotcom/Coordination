@@ -2,6 +2,15 @@
 export type LineLike = { id: string; ticketId: number; kind: string; qty: number; unitCents: number; clientPackageId: string | null };
 export type TicketLike = { id: number; discountCents: number };
 
+/**
+ * What a master's commission is counted on, line by line: what the client paid, except on a ticket offered by the salon
+ * or at the team rate, where it is the normal price — the master did the work and is paid for it.
+ */
+export function commissionBase(tickets: { id: number; kind: string }[], lines: LineLike[], nets: Map<string, number>): Map<string, number> {
+  const special = new Set(tickets.filter((t) => t.kind !== "normal").map((t) => t.id));
+  return new Map(lines.map((l) => [l.id, special.has(l.ticketId) ? l.qty * l.unitCents : nets.get(l.id) ?? 0]));
+}
+
 /** Lines that are the salon's work or goods. Vouchers and packages sold are money received in advance, not revenue yet. */
 export const isRevenue = (l: { kind: string }) => l.kind === "service" || l.kind === "product";
 /** A discount applies to what is paid now: not to prepaid sales, and not to a session already paid through a package. */
