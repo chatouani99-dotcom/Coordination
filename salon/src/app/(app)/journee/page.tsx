@@ -8,7 +8,7 @@ import { addDays, dayLabel, isDay, mad, salonDay, timeLabel } from "@/lib/format
 import { INTL, tr } from "@/lib/i18n";
 import { isAdmin, isDesk } from "@/lib/policy";
 import { Fragment } from "react";
-import { commissionBase, CURRENCY_SIGN, isRevenue, netByLine } from "@/lib/money";
+import { commissionBase, CURRENCY_SIGN, isRevenue, masterCommission, netByLine } from "@/lib/money";
 import { getSettings } from "@/lib/settings";
 import { ActionForm } from "@/components/form";
 import { addCashMovement, closeCash, openCash, payCommission } from "../../actions";
@@ -48,7 +48,7 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
   const perMaster = team.filter((s) => s.role === "master" || tipsOf(s.id) > 0).map((m) => {
     const mine = lines.filter((l) => l.masterId === m.id);
     const revenue = mine.reduce((n, l) => n + net(l), 0), b = mine.reduce((n, l) => n + base(l), 0);
-    return { ...m, count: mine.reduce((n, l) => n + l.qty, 0), revenue, base: b, commission: Math.round((b * m.commissionPct) / 100), tips: tipsOf(m.id), lines: mine };
+    return { ...m, count: mine.reduce((n, l) => n + l.qty, 0), revenue, base: b, commission: masterCommission(mine, bases, m.commissionPct), tips: tipsOf(m.id), lines: mine };
   }).sort((a, b) => Number(b.role === "master") - Number(a.role === "master"));
   const nav = (
     <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -213,7 +213,7 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
           <tbody>
             {dayTickets.map((x) => (
               <tr key={x.id} className={x.status === "void" ? "text-muted line-through" : ""}>
-                <td className="num">{x.id}</td><td className="num">{timeLabel(x.createdAt)}</td><td>{x.clientName ?? "—"}{x.kind !== "normal" && <span className="pill ml-1.5 bg-brand-soft text-brand no-underline">{t(x.kind === "gift" ? "Offered" : "Team rate")}</span>}</td><td>{name(x.cashierId)}</td>
+                <td className="num">{x.id}</td><td className="num">{timeLabel(x.createdAt)}</td><td>{x.clientName ?? "—"}{x.kind !== "normal" && <span className="pill ml-1.5 bg-brand-soft text-brand no-underline">{t(x.kind === "staff" ? "Team rate" : "Offered")}</span>}</td><td>{name(x.cashierId)}</td>
                 <td className="num text-right">{x.discountCents && x.kind === "normal" ? mad(x.discountCents) : ""}</td><td className="num text-right font-semibold">{mad(x.totalCents + tipRows.filter((y) => y.ticketId === x.id).reduce((n, y) => n + y.amountCents, 0))}</td>
                 <td className="text-right no-underline"><Link href={`/recu?id=${x.id}`} className="btn btn-sm">{t("Receipt")}</Link></td>
               </tr>

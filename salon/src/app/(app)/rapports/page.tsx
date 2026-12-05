@@ -36,7 +36,7 @@ export default async function Rapports({ searchParams }: { searchParams: Promise
     const dm = (d: string) => d.slice(5).split("-").reverse().join("/");
     const raw = Buffer.from(paySheetBytes({
       salon: "VELOURS DE MOSCOU", name: sheet.name, period: `${from.split("-").reverse().join("/")} - ${to.split("-").reverse().join("/")}`,
-      lines: byDay.flatMap((d) => sheet.lines.filter((l) => l.day === d).map((l) => ({ day: dm(d), name: l.name + (l.ticketKind !== "normal" ? (l.ticketKind === "gift" ? " (offert)" : " (equipe)") : ""), qty: l.qty, amount: mad(l.base) }))),
+      lines: byDay.flatMap((d) => sheet.lines.filter((l) => l.day === d).map((l) => ({ day: dm(d), name: l.name + (l.ticketKind !== "normal" ? (l.ticketKind === "staff" ? " (equipe)" : " (offert)") : ""), qty: l.qty, amount: mad(l.base) }))),
       count: sheet.count, revenue: mad(sheet.base), pct: sheet.commissionPct, commission: mad(sheet.commission), tips: sheet.tips ? mad(sheet.tips) : undefined, total: mad(due),
       paid: done.paid ? mad(done.paid) : undefined, remaining: mad(remaining),
     })).toString("base64");
@@ -51,7 +51,7 @@ export default async function Rapports({ searchParams }: { searchParams: Promise
             <thead><tr><th>{t("Date")}</th><th>{t("Service")}</th><th className="!text-right">{t("Qty")}</th><th className="!text-right">{t("Amount")}</th></tr></thead>
             <tbody>
               {byDay.flatMap((d) => sheet.lines.filter((l) => l.day === d).map((l) => (
-                <tr key={l.id}><td className="num">{d.slice(5).split("-").reverse().join("/")}</td><td>{l.name}{l.ticketKind !== "normal" && <span className="pill ml-1.5 bg-brand-soft text-brand">{t(l.ticketKind === "gift" ? "Offered" : "Team rate")}</span>}</td><td className="num text-right">{l.qty}</td><td className="num text-right">{mad(l.base)}</td></tr>
+                <tr key={l.id}><td className="num">{d.slice(5).split("-").reverse().join("/")}</td><td>{l.name}{l.ticketKind !== "normal" && <span className="pill ml-1.5 bg-brand-soft text-brand">{t(l.ticketKind === "staff" ? "Team rate" : "Offered")}{l.commissionCents !== null ? ` → ${mad(l.commissionCents)}` : ""}</span>}</td><td className="num text-right">{l.qty}</td><td className="num text-right">{mad(l.base)}</td></tr>
               )))}
               {!sheet.lines.length && <tr><td colSpan={4} className="!py-5 text-muted">{t("No paid service in this period.")}</td></tr>}
             </tbody>
@@ -106,7 +106,7 @@ export default async function Rapports({ searchParams }: { searchParams: Promise
         <Tile label={t(r.tips > 0 ? "Commissions and tips" : "Commissions")} value={`${mad(r.commissionsDue + r.tips)} MAD`} hint={`${t("Already paid")} ${mad(r.commissionsPaid)} · ${t("Still to pay")} ${mad(Math.max(0, r.commissionsDue + r.tips - r.commissionsPaid))}`} />
         <Tile label={t("Left for the salon")} value={`${mad(r.revenue - r.commissionsDue)} MAD`} hint={t("revenue minus the masters' commissions")} />
         {r.tips > 0 && <Tile label={t("Tips")} value={`${mad(r.tips)} MAD`} hint={t("left by clients for the team, not part of the revenue")} />}
-        {r.special.gifts + r.special.staff > 0 && <Tile label={t("Offered / team rate")} value={`${r.special.gifts} + ${r.special.staff}`} hint={`${t("paid")} ${mad(r.special.paid)} · ${t("cost for the salon")} ${mad(Math.max(0, r.special.cost))} MAD`} />}
+        {r.special.count > 0 && <Tile label={t("Offered / team rate")} value={String(r.special.count)} hint={`${t("paid")} ${mad(r.special.paid)} · ${t("cost for the salon")} ${mad(Math.max(0, r.special.cost))} MAD`} />}
         <Tile label={t("Tickets")} value={String(r.count)} hint={`${t("average")} ${mad(r.average)} MAD`} />
         <Tile label={t("Discounts")} value={mad(r.discounts)} hint={r.voided ? `${r.voided} ${t("cancelled tickets")}` : ""} />
         <Tile label={t("Appointments")} value={String(r.appointments.total)} hint={`${r.appointments.online} ${t("online")} · ${r.appointments.noShow} ${t("No-show")}`} />

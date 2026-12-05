@@ -40,6 +40,8 @@ const ticketInput = z.object({
   // Offered by the salon, or team rate: the reason is kept with the ticket.
   kind: z.enum(TICKET_KINDS).default("normal"),
   kindNote: z.string().trim().max(200).default(""),
+  // On such a ticket, what the masters receive in all, decided at the caisse.
+  masterPayCents: z.number().int().min(0).max(10_000_000).nullable().default(null),
   // A tip on top of the ticket, for one person of the team.
   tip: z.object({ staffId: z.string().uuid(), amountCents: z.number().int().min(1).max(1_000_000), method: z.enum(MONEY_METHODS) }).nullable().default(null),
   approver: z.object({ staffId: z.string().uuid(), pin: z.string() }).nullable(),
@@ -116,7 +118,7 @@ export async function createTicket(input: z.input<typeof ticketInput>): Promise<
       const discountable = sum(named.filter(isDiscountable));
       const packagePart = sum(named.filter((l) => l.clientPackageId));
       if (v.discountCents > discountable) refuse("The discount is larger than what can be discounted.");
-      if (v.kind === "gift" && v.discountCents !== discountable) refuse("An offered ticket is free: the client pays nothing.");
+      if (v.kind !== "normal" && (v.masterPayCents === null || v.masterPayCents > discountable)) refuse("Check what the master receives.");
       if (v.kind !== "normal" && v.kindNote.length < 2) refuse("Write why this ticket is offered or at the team rate.");
       const total = subtotal - v.discountCents;
       const dueNow = discountable - v.discountCents; // services and products the client pays for today
@@ -165,7 +167,17 @@ export async function createTicket(input: z.input<typeof ticketInput>): Promise<
         discountApprovedBy: approvedBy, kind: v.kind, kindNote: v.kind === "normal" ? null : v.kindNote, appointmentId: apptId, cashSessionId: session.id, pointsEarned: earned, clientKey: v.clientKey,
       });
       const ticketId = res.insertId;
-      await tx.insert(ticketLines).values(named.map((l) => ({ id: newId(), ticketId, kind: l.kind, refId: l.refId, name: l.name, qty: l.qty, unitCents: l.unitCents, masterId: l.masterId, clientPackageId: l.clientPackageId })));
+      // What the masters receive on an offered or team-rate ticket is shared between the service lines in proportion to their price.
+      const paidWork = v.kind === "normal" ? [] : named.filter((l) => l.kind === "service" && l.masterId && !l.clientPackageId);
+      const workTotal = paidWork.reduce((n, l) => n + l.qty * l.unitCents, 0);
+      if (v.kind !== "normal" && v.masterPayCents! > 0 && !workTotal) refuse("Check what the master receives.");
+      let masterLeft = v.masterPayCents ?? 0;
+      const lineCommission = new Map(paidWork.map((l, i) => {
+        const part = i === paidWork.length - 1 ? masterLeft : Math.round(((v.masterPayCents ?? 0) * l.qty * l.unitCents) / workTotal);
+        masterLeft -= part;
+        return [l, part] as const;
+      }));
+      await tx.insert(ticketLines).values(named.map((l) => ({ id: newId(), ticketId, kind: l.kind, refId: l.refId, name: l.name, qty: l.qty, unitCents: l.unitCents, masterId: l.masterId, clientPackageId: l.clientPackageId, commissionCents: lineCommission.get(l) ?? null })));
       let tipDrawer = tipCash;
       const pays: (typeof payments.$inferInsert)[] = MONEY_METHODS.filter((m) => v.pay[m] > 0 && !(m === "cash" && v.tender)).map((m) => ({ id: newId(), ticketId, method: m, amountCents: v.pay[m] }));
       if (v.tender) {
@@ -222,7 +234,7 @@ export async function createTicket(input: z.input<typeof ticketInput>): Promise<
         await tx.update(appointments).set({ ticketId, status: "done", ...(done.length ? { items: done } : {}) }).where(eq(appointments.id, apptId));
       }
       if (v.discountCents) await audit(tx, me.id, "ticket.discount", "ticket", ticketId, { discountCents: v.discountCents, base: discountable, approvedBy });
-      if (v.kind !== "normal") await audit(tx, me.id, `ticket.${v.kind}`, "ticket", ticketId, { note: v.kindNote, normalPrice: discountable, paid: discountable - v.discountCents, approvedBy });
+      if (v.kind !== "normal") await audit(tx, me.id, `ticket.${v.kind}`, "ticket", ticketId, { note: v.kindNote, normalPrice: discountable, paid: discountable - v.discountCents, masterReceives: v.masterPayCents, approvedBy });
       return { ok: true, id: ticketId };
     });
     revalidatePath("/", "layout");

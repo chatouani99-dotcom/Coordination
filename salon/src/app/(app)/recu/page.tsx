@@ -13,6 +13,7 @@ import { voidTicket } from "../../actions-caisse";
 import { getSettings } from "@/lib/settings";
 import { PrintButton } from "./print";
 
+const KIND: Record<string, string> = { gift: "Offered by the salon", staff: "Team rate", master: "Offered by the master", free: "Free: nobody is paid" };
 const METHOD: Record<string, string> = { cash: "Espèces", card: "Carte", transfer: "Virement", voucher: "Bon cadeau", package: "Forfait", points: "Points fidélité" };
 
 export default async function Receipt({ searchParams }: { searchParams: Promise<{ id?: string; print?: string }> }) {
@@ -42,7 +43,7 @@ export default async function Receipt({ searchParams }: { searchParams: Promise<
   // A tip is shown under the payments, apart from the total: it is not part of the salon's sale.
   const tipRows = await db.select().from(tips).where(eq(tips.ticketId, id));
   for (const x of tipRows) payRows.push({ label: `Pourboire ${names.get(x.staffId) ?? ""} (${METHOD[x.method]})`, amount: mad(x.amountCents) });
-  const discountLabel = tk.kind === "gift" ? "Offert par le salon" : tk.kind === "staff" ? "Tarif équipe" : "Remise";
+  const discountLabel = tk.kind === "normal" ? "Remise" : tk.kind === "staff" ? "Tarif équipe" : tk.kind === "gift" ? "Offert par le salon" : "Offert";
   const raw = Buffer.from(receiptBytes({
     salon: SALON.name, tagline: SALON.tagline, address: SALON.address, phone: SALON.phone,
     number: String(tk.id).padStart(6, "0"), when: `${d}/${m}/${y} ${timeLabel(tk.createdAt)}`, cashier: names.get(tk.cashierId) ?? "", masters, client: tk.clientName ?? undefined,
@@ -61,7 +62,7 @@ export default async function Receipt({ searchParams }: { searchParams: Promise<
         <Link href="/caisse" className="btn btn-primary flex-1">{t("New ticket")}</Link>
         <Link href="/journee" className="btn">{t("Day report")}</Link>
       </div>
-      {tk.kind !== "normal" && <p className="no-print w-full rounded-lg bg-brand-soft px-3 py-2 text-sm font-semibold">{t(tk.kind === "gift" ? "Offered by the salon" : "Team rate")} — {tk.kindNote}{tk.discountApprovedBy ? ` (${names.get(tk.discountApprovedBy)})` : ""}</p>}
+      {tk.kind !== "normal" && <p className="no-print w-full rounded-lg bg-brand-soft px-3 py-2 text-sm font-semibold">{t(KIND[tk.kind])} — {tk.kindNote}{lines.some((l) => l.commissionCents !== null) ? ` — ${t("The master receives")} ${mad(lines.reduce((n, l) => n + (l.commissionCents ?? 0), 0))} MAD` : ""}{tk.discountApprovedBy ? ` (${names.get(tk.discountApprovedBy)})` : ""}</p>}
       {tk.status === "void" && <p className="no-print w-full rounded-lg bg-crit-soft px-3 py-2 text-sm font-semibold text-crit">{t("Cancelled ticket")} — {tk.voidReason} ({names.get(tk.voidedBy ?? "")})</p>}
 
       {/* The receipt is always in French: it is the client's document, whatever the language of the person at the desk. */}

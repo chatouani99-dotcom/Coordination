@@ -20,6 +20,12 @@ export const isDiscountable = (l: { kind: string; clientPackageId: string | null
  * What each line really brought in, after sharing the ticket's discount between the discountable lines in proportion.
  * The last discountable line takes the rounding so the parts always add up to the ticket.
  */
+/** A master's commission over a set of her lines: her percentage of the base, except where the caisse set the amount. */
+export function masterCommission(lines: { id: string; commissionCents: number | null }[], bases: Map<string, number>, pct: number): number {
+  const open = lines.filter((l) => l.commissionCents === null).reduce((n, l) => n + (bases.get(l.id) ?? 0), 0);
+  return Math.round((open * pct) / 100) + lines.reduce((n, l) => n + (l.commissionCents ?? 0), 0);
+}
+
 export function netByLine(tickets: TicketLike[], lines: LineLike[]): Map<string, number> {
   const out = new Map<string, number>();
   for (const t of tickets) {

@@ -11,7 +11,8 @@ export const PAY_METHODS = ["cash", "card", "transfer", "voucher", "package", "p
 /** Money actually received at the desk; the others spend something the client already paid for or earned. */
 // A ticket is a normal sale, a service offered by the salon (the client pays nothing), or the team/family rate
 // (the person pays about the master's share). In the last two the master is paid on the normal price.
-export const TICKET_KINDS = ["normal", "gift", "staff"] as const;
+// "master": offered by the master (she gives up her part, the salon is paid its own); "free": nobody is paid.
+export const TICKET_KINDS = ["normal", "gift", "staff", "master", "free"] as const;
 export type TicketKind = (typeof TICKET_KINDS)[number];
 export const MONEY_METHODS = ["cash", "card", "transfer"] as const;
 export const CURRENCIES = ["EUR", "USD", "GBP"] as const;
@@ -153,6 +154,9 @@ export const ticketLines = mysqlTable("ticket_lines", {
   qty: int("qty").notNull().default(1),
   unitCents: int("unit_cents").notNull(),
   masterId: id("master_id").references(() => staff.id),
+  // On an offered or team-rate ticket: what the master receives for this line, decided at the caisse.
+  // Empty on a normal ticket, where she receives her percentage of what was paid.
+  commissionCents: int("commission_cents"),
   // Set when the service is taken from a prepaid package: the line is then paid by "package".
   clientPackageId: id("client_package_id"),
 }, (t) => [index("lines_ticket").on(t.ticketId)]);

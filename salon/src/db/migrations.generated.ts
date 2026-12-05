@@ -215,5 +215,12 @@ export const MIGRATIONS: { tag: string; statements: string[] }[] = [
       "ALTER TABLE `tickets` ADD `kind` enum('normal','gift','staff') DEFAULT 'normal' NOT NULL;",
       "ALTER TABLE `tickets` ADD `kind_note` varchar(200);"
     ]
+  },
+  {
+    "tag": "0016_ticket_kinds_commission",
+    "statements": [
+      "ALTER TABLE `tickets` MODIFY COLUMN `kind` enum('normal','gift','staff','master','free') NOT NULL DEFAULT 'normal';",
+      "ALTER TABLE `ticket_lines` ADD `commission_cents` int;"
+    ]
   }
 ];
