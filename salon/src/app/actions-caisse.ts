@@ -211,7 +211,11 @@ export async function createTicket(input: z.input<typeof ticketInput>): Promise<
         if (v.pointsUsed) await tx.insert(loyaltyMoves).values({ id: newId(), clientId: client.id, delta: -v.pointsUsed, ticketId, reason: "redeem" });
         if (earned) await tx.insert(loyaltyMoves).values({ id: newId(), clientId: client.id, delta: earned, ticketId, reason: "earn" });
       }
-      if (apptId) await tx.update(appointments).set({ ticketId, status: "done" }).where(eq(appointments.id, apptId));
+      if (apptId) {
+        // Once paid, the appointment shows what was really done: the services on its ticket, not what was first booked.
+        const done = named.filter((l) => l.kind === "service").flatMap((l) => Array.from({ length: l.qty }, () => ({ serviceId: l.refId, name: svc.find((x) => x.id === l.refId)!.name, priceCents: l.unitCents, durationMin: svc.find((x) => x.id === l.refId)!.durationMin })));
+        await tx.update(appointments).set({ ticketId, status: "done", ...(done.length ? { items: done } : {}) }).where(eq(appointments.id, apptId));
+      }
       if (v.discountCents) await audit(tx, me.id, "ticket.discount", "ticket", ticketId, { discountCents: v.discountCents, base: discountable, approvedBy });
       return { ok: true, id: ticketId };
     });
