@@ -196,5 +196,11 @@ export const MIGRATIONS: { tag: string; statements: string[] }[] = [
       "-- 4 December 2026: Lisa received everything she was owed that day, 1 125 of commission and 100 of tips.\nUPDATE cash_movements SET amount_cents = -122500 WHERE id = '02cea2e8-97c6-4507-81fe-0cb5c5556912' AND amount_cents = -117500;",
       "-- The drawer should then have held 250 + 1 750 + 50 - 1 225 = 825; 875 were counted.\nUPDATE cash_sessions SET expected_cents = 82500 WHERE id = 'aa4d29ae-530b-4ac4-aeb7-dac45de7a2dd' AND expected_cents = 87500 AND counted_cents = 87500\n  AND (SELECT COUNT(*) FROM cash_movements m WHERE m.id = '02cea2e8-97c6-4507-81fe-0cb5c5556912' AND m.amount_cents = -122500) = 1;"
     ]
+  },
+  {
+    "tag": "0013_count_4_december",
+    "statements": [
+      "-- 4 December 2026: the drawer was counted at 825 MAD, as expected (owner's correction).\nUPDATE cash_sessions SET counted_cents = 82500 WHERE id = 'aa4d29ae-530b-4ac4-aeb7-dac45de7a2dd' AND expected_cents = 82500 AND counted_cents = 87500;"
+    ]
   }
 ];
