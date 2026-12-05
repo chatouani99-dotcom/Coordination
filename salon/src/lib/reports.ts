@@ -22,6 +22,8 @@ export async function periodReport(from: string, to: string) {
   const revenue = rev.reduce((n, l) => n + net(l), 0);
   const byMethod: Record<string, number> = {};
   for (const p of pays) byMethod[p.method] = (byMethod[p.method] ?? 0) + p.amountCents;
+  // Tips are money received too, by the method they were paid with.
+  for (const x of tipRows) byMethod[x.method] = (byMethod[x.method] ?? 0) + x.amountCents;
   const collected = (byMethod.cash ?? 0) + (byMethod.card ?? 0) + (byMethod.transfer ?? 0);
 
   const days: { day: string; revenue: number; tickets: number }[] = [];

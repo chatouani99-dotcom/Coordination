@@ -65,6 +65,7 @@ export default async function Rapports({ searchParams }: { searchParams: Promise
             {done.paid > 0 && <><dt>{t("Already paid")}</dt><dd className="text-right">{mad(done.paid)} MAD</dd>
               <dt className="font-bold">{t("Still to pay")}</dt><dd className="text-right text-lg font-bold">{mad(remaining)} MAD</dd></>}
           </dl>
+          {sheet.tipRows.length > 0 && <ul className="num mt-2 text-[13px] text-muted">{sheet.tipRows.map((x) => <li key={x.id}>{t("Tip")} — {dm(x.day)} — ticket #{x.ticketId} — {t(METHOD[x.method])} — {mad(x.amountCents)} MAD</li>)}</ul>}
           {done.payments.length > 0 && <ul className="num mt-2 text-[13px] text-muted">{done.payments.map((p) => <li key={p.id}>✓ {mad(-p.amountCents)} MAD — {salonDayLabel(p.createdAt)} {timeLabel(p.createdAt)} — {r.team.find((x) => x.id === p.staffId)?.name}</li>)}</ul>}
           <div className="no-print mt-4 rounded-lg border border-line p-3">
             {done.straddling.length > 0 ? <p className="text-sm font-semibold">{t("A commission payment already covers part of this period. Choose the same dates as that payment.")} ({done.straddling.map((p) => `${dm(p.payFrom!)}–${dm(p.payTo!)}`).join(", ")})</p>
@@ -101,7 +102,7 @@ export default async function Rapports({ searchParams }: { searchParams: Promise
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile label={t("Revenue")} value={`${mad(r.revenue)} MAD`} hint={t("services and products, after discounts")} strong />
-        <Tile label={t("Money collected")} value={`${mad(r.collected)} MAD`} hint={t("paid by clients") + " · " + Object.entries(r.byMethod).map(([k, v]) => `${t(METHOD[k] ?? k)} ${mad(v)}`).join(" · ")} />
+        <Tile label={t("Money collected")} value={`${mad(r.collected)} MAD`} hint={t(r.tips > 0 ? "paid by clients, tips included" : "paid by clients") + " · " + Object.entries(r.byMethod).map(([k, v]) => `${t(METHOD[k] ?? k)} ${mad(v)}`).join(" · ")} />
         <Tile label={t(r.tips > 0 ? "Commissions and tips" : "Commissions")} value={`${mad(r.commissionsDue + r.tips)} MAD`} hint={`${t("Already paid")} ${mad(r.commissionsPaid)} · ${t("Still to pay")} ${mad(Math.max(0, r.commissionsDue + r.tips - r.commissionsPaid))}`} />
         <Tile label={t("Left for the salon")} value={`${mad(r.revenue - r.commissionsDue)} MAD`} hint={t("revenue minus the masters' commissions")} />
         {r.tips > 0 && <Tile label={t("Tips")} value={`${mad(r.tips)} MAD`} hint={t("left by clients for the team, not part of the revenue")} />}

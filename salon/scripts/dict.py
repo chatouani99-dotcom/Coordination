@@ -320,6 +320,7 @@ D = {
 "Ticket corrected": ["Ticket corrigé", "Чек исправлен"],
 "Last movements": ["Derniers mouvements", "Последние движения"], "Sale": ["Vente", "Продажа"],
 "Commissions and tips": ["Commissions et pourboires", "Комиссии и чаевые"],
+"paid by clients, tips included": ["payé par les clientes, pourboires compris", "оплачено клиентами, включая чаевые"],
 "Tip": ["Pourboire", "Чаевые"], "Tips": ["Pourboires", "Чаевые"], "My tips": ["Mes pourboires", "Мои чаевые"],
 "Tip for": ["Pourboire pour", "Чаевые для"], "Tip paid by": ["Pourboire payé par", "Чаевые оплачены"],
 "Choose who the tip is for.": ["Choisissez pour qui est le pourboire.", "Укажите, кому чаевые."],

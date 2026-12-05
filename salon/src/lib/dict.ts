@@ -422,6 +422,7 @@ export const DICT: Record<string, [fr: string, ru: string]> = {
   "Last movements": ["Derniers mouvements", "Последние движения"],
   "Sale": ["Vente", "Продажа"],
   "Commissions and tips": ["Commissions et pourboires", "Комиссии и чаевые"],
+  "paid by clients, tips included": ["payé par les clientes, pourboires compris", "оплачено клиентами, включая чаевые"],
   "Tip": ["Pourboire", "Чаевые"],
   "Tips": ["Pourboires", "Чаевые"],
   "My tips": ["Mes pourboires", "Мои чаевые"],

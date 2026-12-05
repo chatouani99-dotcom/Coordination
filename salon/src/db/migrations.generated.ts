@@ -189,5 +189,12 @@ export const MIGRATIONS: { tag: string; statements: string[] }[] = [
       "UPDATE cash_sessions SET float_cents = 25000, closed_at = '2026-12-04 21:35:23', expected_cents = 87500, counted_cents = 87500\n  WHERE id = 'aa4d29ae-530b-4ac4-aeb7-dac45de7a2dd' AND float_cents = 0 AND expected_cents = 62500 AND counted_cents = 137500;",
       "INSERT INTO audit_log (id, staff_id, action, entity, entity_id, data)\n  SELECT UUID(), NULL, 'day.corrected', 'cash_session', 'aa4d29ae-530b-4ac4-aeb7-dac45de7a2dd', JSON_OBJECT('note', '4 December corrected at the owner''s request: float 250, one drawer, tips for Lisa on tickets 13 and 16, client Rita, appointments aligned with their tickets')\n  FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.action = 'day.corrected' AND a.entity_id = 'aa4d29ae-530b-4ac4-aeb7-dac45de7a2dd');"
     ]
+  },
+  {
+    "tag": "0012_lisa_paid_4_december",
+    "statements": [
+      "-- 4 December 2026: Lisa received everything she was owed that day, 1 125 of commission and 100 of tips.\nUPDATE cash_movements SET amount_cents = -122500 WHERE id = '02cea2e8-97c6-4507-81fe-0cb5c5556912' AND amount_cents = -117500;",
+      "-- The drawer should then have held 250 + 1 750 + 50 - 1 225 = 825; 875 were counted.\nUPDATE cash_sessions SET expected_cents = 82500 WHERE id = 'aa4d29ae-530b-4ac4-aeb7-dac45de7a2dd' AND expected_cents = 87500 AND counted_cents = 87500\n  AND (SELECT COUNT(*) FROM cash_movements m WHERE m.id = '02cea2e8-97c6-4507-81fe-0cb5c5556912' AND m.amount_cents = -122500) = 1;"
+    ]
   }
 ];

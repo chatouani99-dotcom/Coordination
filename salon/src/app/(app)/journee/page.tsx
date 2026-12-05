@@ -78,7 +78,8 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
   const revenue = lines.filter(isRevenue).reduce((n, l) => n + net(l), 0);
   const prepaid = lines.filter((l) => !isRevenue(l)).reduce((n, l) => n + net(l), 0);
   const methods = (await getSettings()).payments.methods;
-  const by = (m: string) => pays.filter((p) => p.method === m).reduce((n, p) => n + p.amountCents, 0);
+  // Money received by each method, tips included: a 500 ticket with a 50 tip paid by one transfer counts 550 under transfer.
+  const by = (m: string) => pays.filter((p) => p.method === m).reduce((n, p) => n + p.amountCents, 0) + tipRows.filter((x) => x.method === m).reduce((n, x) => n + x.amountCents, 0);
   const productSales = lines.filter((l) => l.kind === "product").reduce((n, l) => n + net(l), 0);
   const sessions = await db.select().from(cashSessions).where(eq(cashSessions.day, day)).orderBy(asc(cashSessions.openedAt));
   // One drawer at a time. A drawer left open overnight shows up today so it can be counted and closed.
@@ -119,7 +120,7 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
               {perMaster.map((m) => (
                 <tr key={m.id}><td><span className="mr-2 inline-block h-2.5 w-2.5 rounded-full" style={{ background: m.color }} />{m.name}</td>
                   <td className="num text-right">{m.count}</td><td className="num text-right font-semibold">{mad(m.revenue)}</td>
-                  <td className="num text-right">{m.commissionPct ? `${mad(m.commission)} (${m.commissionPct}%)` : "—"}</td><td className="num text-right">{m.tips ? mad(m.tips) : "—"}</td></tr>
+                  <td className="num text-right">{m.commissionPct ? `${mad(m.commission)} (${m.commissionPct}%)` : "—"}</td><td className="num text-right">{m.tips ? mad(m.tips) : "—"}{m.tips > 0 && <div className="text-[12px] text-muted">{METHODS.slice(0, 3).filter((k) => tipRows.some((x) => x.staffId === m.id && x.method === k.id)).map((k) => `${t(k.label)} ${mad(tipRows.filter((x) => x.staffId === m.id && x.method === k.id).reduce((n, x) => n + x.amountCents, 0))}`).join(" · ")}</div>}</td></tr>
               )).flatMap((row, i) => {
                 // Under each master with a commission: what was handed over, and the button that takes the rest out of the drawer.
                 const m = perMaster[i], o = owed.get(m.id)!;
@@ -129,7 +130,7 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
                     <div className="flex flex-wrap items-center justify-end gap-2 text-[13px]">
                       {o.paid > 0 && <span className="num font-semibold text-ok">✓ {t("Already paid")} {mad(o.paid)}</span>}
                       {o.blocked ? <span className="text-muted">{t("Paid on a pay sheet covering several days.")}</span>
-                        : o.left > 0 && (current ? (
+                        : o.left > 0 && (anyOpen ? (
                           <ActionForm action={payCommission} className="flex flex-wrap items-center justify-end gap-2">
                             <input type="hidden" name="staffId" value={m.id} /><input type="hidden" name="from" value={day} /><input type="hidden" name="to" value={day} />
                             <input name="amount" inputMode="decimal" aria-label={t("Pay from the drawer (MAD)")} defaultValue={mad(o.left).replace(/\s/g, "")} key={o.left} className="field num !min-h-9 !w-24 !py-1" />
@@ -208,7 +209,7 @@ export default async function Journee({ searchParams }: { searchParams: Promise<
             {dayTickets.map((x) => (
               <tr key={x.id} className={x.status === "void" ? "text-muted line-through" : ""}>
                 <td className="num">{x.id}</td><td className="num">{timeLabel(x.createdAt)}</td><td>{x.clientName ?? "—"}</td><td>{name(x.cashierId)}</td>
-                <td className="num text-right">{x.discountCents ? mad(x.discountCents) : ""}</td><td className="num text-right font-semibold">{mad(x.totalCents)}{tipRows.filter((y) => y.ticketId === x.id).map((y) => <div key={y.id} className="text-[12px] font-normal text-muted">+ {mad(y.amountCents)} {t("Tip").toLowerCase()} {name(y.staffId)}</div>)}</td>
+                <td className="num text-right">{x.discountCents ? mad(x.discountCents) : ""}</td><td className="num text-right font-semibold">{mad(x.totalCents + tipRows.filter((y) => y.ticketId === x.id).reduce((n, y) => n + y.amountCents, 0))}</td>
                 <td className="text-right no-underline"><Link href={`/recu?id=${x.id}`} className="btn btn-sm">{t("Receipt")}</Link></td>
               </tr>
             ))}
