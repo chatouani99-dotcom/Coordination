@@ -202,5 +202,11 @@ export const MIGRATIONS: { tag: string; statements: string[] }[] = [
     "statements": [
       "-- 4 December 2026: the drawer was counted at 825 MAD, as expected (owner's correction).\nUPDATE cash_sessions SET counted_cents = 82500 WHERE id = 'aa4d29ae-530b-4ac4-aeb7-dac45de7a2dd' AND expected_cents = 82500 AND counted_cents = 87500;"
     ]
+  },
+  {
+    "tag": "0014_float_5_december",
+    "statements": [
+      "-- 5 December 2026: the drawer was opened with 825 MAD, what was counted the evening before (owner's correction).\n-- If it has already been closed, what it was expected to hold drops by the same 50.\nUPDATE cash_sessions SET expected_cents = IF(expected_cents IS NULL, NULL, expected_cents - 5000), float_cents = 82500\n  WHERE id = '9b8ff18e-3f52-4c44-9681-9056a4bb4df8' AND day = '2026-12-05' AND float_cents = 87500;"
+    ]
   }
 ];
