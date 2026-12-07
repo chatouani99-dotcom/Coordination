@@ -69,7 +69,7 @@ export async function createProject(fd: FormData) {
   if (dup) redirect("/sites/nouveau?erreur=code");
   const id = await createProjectFromTemplate({ ...v, createdBy: user.userId });
   await audit(user.userId, id, "project", id, "create");
-  redirect(`/sites/${id}/travaux`);
+  redirect(`/sites/${id}`);
 }
 
 export async function updateProject(fd: FormData) {
@@ -87,7 +87,7 @@ export async function updateProject(fd: FormData) {
   if (patch.startDate && end && end > patch.startDate) await scheduleUndatedTasks(projectId, patch.startDate, end);
   await audit(user.userId, projectId, "project", projectId, "update", patch);
   revalidatePath(`/sites/${projectId}`, "layout");
-  redirect(`/sites/${projectId}/travaux`);
+  redirect(`/sites/${projectId}`);
 }
 
 // ---------------------------------------------------------------- Travaux

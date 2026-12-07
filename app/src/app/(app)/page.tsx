@@ -2,126 +2,120 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { requireUser } from "@/lib/auth";
 import { dashboard } from "@/lib/queries";
-import { isChattalManager, isStaff } from "@/lib/policy";
+import { isChattalManager } from "@/lib/policy";
 import { today } from "@/lib/progress";
 import { daysBetween } from "@/lib/templates";
-import { HealthPill, ProgressBar, STEP_DOT, fmtDate, health, pct } from "@/components/ui";
+import { PhasePill, ProgressBar, STEP_DOT, fmtDate } from "@/components/ui";
+import { Icon } from "@/components/icons";
 
 type Row = Awaited<ReturnType<typeof dashboard>>[number];
 
 export default async function Page() {
   const user = await requireUser();
-  const [t, td, th] = await Promise.all([getTranslations("dash"), getTranslations("dossierType"), getTranslations("health")]);
+  const [t, tp, td] = await Promise.all([getTranslations("dash"), getTranslations("phase"), getTranslations("dossierType")]);
   const rows = await dashboard(user);
   const on = today();
-  const hl = { done: th("done"), crit: th("crit"), warn: th("warn"), ok: th("ok") };
-  const isOpen = (r: Row) => r.project.phase === "apres_ouverture" || r.project.phase === "cloture";
-  const healthOf = (r: Row) => health(r.stats.verified, r.stats.planned, { opened: isOpen(r), dated: r.dated });
-  const leftOf = (r: Row) => (!isOpen(r) && r.project.targetOpeningDate ? daysBetween(on, r.project.targetOpeningDate) : null);
-  const active = rows.filter((r) => !isOpen(r)).sort((a, b) => (a.project.targetOpeningDate ?? "9").localeCompare(b.project.targetOpeningDate ?? "9"));
-  const opened = rows.filter(isOpen).sort((a, b) => (b.project.openingDate ?? "").localeCompare(a.project.openingDate ?? ""));
-  const staffAny = rows.some((r) => isStaff(user, r.ctx));
-  const kLate = active.filter((r) => healthOf(r) === "crit").length;
-  const kPending = rows.reduce((n, r) => n + r.pending, 0);
-  const kReserves = rows.reduce((n, r) => n + r.openReserves, 0);
-  const kSoon = active.filter((r) => { const l = leftOf(r); return l != null && l >= 0 && l <= 30; }).length;
-  const kBlocked = rows.reduce((n, r) => n + r.dossiers.filter((d) => d.summary.blocked || d.summary.overdue).length, 0);
+  const active = rows.filter((r) => !["apres_ouverture", "cloture"].includes(r.project.phase))
+    .sort((a, b) => (a.project.targetOpeningDate ?? "9").localeCompare(b.project.targetOpeningDate ?? "9"));
+  const opened = rows.filter((r) => r.project.phase === "apres_ouverture")
+    .sort((a, b) => (b.project.openingDate ?? "").localeCompare(a.project.openingDate ?? ""));
+  const closed = rows.filter((r) => r.project.phase === "cloture");
+  const blocked = rows.reduce((n, r) => n + r.dossiers.filter((d) => d.summary.blocked || d.summary.overdue).length, 0);
+  const reserves = rows.reduce((n, r) => n + r.openReserves, 0);
   const canCreate = isChattalManager(user) || (user.orgType === "client" && user.access === "manager");
-  const due = active.flatMap((r) => r.dueSoon.map((d) => ({ ...d, site: r.project.name }))).sort((a, b) => a.task.endDate!.localeCompare(b.task.endDate!)).slice(0, 14);
 
-  const Kpi = ({ v, l, alert }: { v: number; l: string; alert?: boolean }) => (
-    <div className="card px-3.5 py-3">
-      <div className={`display num text-[28px] leading-[1.1] font-extrabold ${alert && v > 0 ? "text-crit" : ""}`}>{v}</div>
-      <div className="mt-0.5 text-[12.5px] text-muted">{l}</div>
+  /** Les trois dossiers qui conditionnent l'ouverture, en pastilles : un coup d'œil suffit. */
+  const Dossiers = ({ r }: { r: Row }) => r.dossiers.length === 0 ? null : (
+    <div className="flex flex-wrap gap-1.5">
+      {r.dossiers.map(({ dossier, summary }) => (
+        <span key={dossier.id} className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium ${summary.blocked || summary.overdue ? "border-crit/30 bg-crit-soft text-crit" : "border-line text-muted"}`}>
+          <span className={`size-1.5 rounded-full ${STEP_DOT[summary.state]}`} />{td(dossier.type)}
+          <span className="num opacity-70">{summary.done}/{summary.total}</span>
+        </span>
+      ))}
     </div>
   );
 
-  const Card = ({ r }: { r: Row }) => {
-    const p = r.project, open = isOpen(r), left = leftOf(r);
+  const ActiveCard = ({ r }: { r: Row }) => {
+    const p = r.project;
+    const left = p.targetOpeningDate ? daysBetween(on, p.targetOpeningDate) : null;
     return (
-      <Link href={`/sites/${p.id}/travaux`} className="card flex flex-col gap-2.5 p-4 hover:border-brand">
+      <Link href={`/sites/${p.id}`} className="card flex flex-col gap-3.5 p-4 transition active:scale-[.99] hover:border-brand">
         <div className="flex items-start gap-2">
-          <h3 className="min-w-0 flex-1 text-[17px] font-bold">{p.name}</h3>
-          <HealthPill value={healthOf(r)} labels={hl} />
+          <div className="min-w-0 flex-1">
+            <h3 className="truncate text-lg font-bold">{p.name}</h3>
+            <div className="truncate text-[13px] text-muted">{[r.clientName, p.city].filter(Boolean).join(" · ")}</div>
+          </div>
+          <PhasePill phase={p.phase} label={tp(p.phase)} />
         </div>
-        <div className="text-[13px] text-muted">{[r.clientName, p.city].filter(Boolean).join(" · ")} · <span className="num">{p.code}</span></div>
-        <div className="flex items-end gap-2.5">
-          <div className="display num text-[30px] leading-none font-extrabold">{Math.round(r.stats.verified)}<span className="text-base"> %</span></div>
-          <div className="pb-0.5 text-[13px] text-muted">{t("verified")}{r.dated && !open ? ` · ${t("planned", { pct: Math.round(r.stats.planned) })}` : ""}</div>
+        <div>
+          <div className="mb-2 flex items-end justify-between gap-2">
+            <span className="num text-4xl leading-none font-bold">{Math.round(r.stats.verified)}<span className="text-lg"> %</span></span>
+            <span className="text-end text-[13px] leading-tight text-muted">
+              {p.targetOpeningDate ? <>{t("opening")}<br /><b className={`num ${left != null && left < 0 ? "text-crit" : left != null && left < 10 ? "text-warn" : "text-ink"}`}>{fmtDate(p.targetOpeningDate)} · {left != null && left < 0 ? t("lateBy", { n: -left }) : t("daysLeft", { n: left ?? 0 })}</b></> : t("noOpeningDate")}
+            </span>
+          </div>
+          <ProgressBar verified={r.stats.verified} planned={p.startDate ? r.stats.planned : null} />
         </div>
-        <ProgressBar verified={r.stats.verified} planned={r.dated && !open ? r.stats.planned : null} />
-        <div className="flex justify-between gap-2 text-[13px]">
-          <span>{open ? t("openedOn") : t("opening")} <b className="num">{fmtDate(open ? p.openingDate : p.targetOpeningDate)}</b></span>
-          {left != null && <span className={`num ${left < 0 ? "font-semibold text-crit" : left < 7 ? "" : "text-muted"}`}>{left < 0 ? t("lateBy", { n: -left }) : t("daysLeft", { n: left })}</span>}
-        </div>
-        {r.dossiers.length > 0 && (
-          <div className="flex flex-wrap gap-x-3 gap-y-1 text-[13px] text-muted">
-            {r.dossiers.map(({ dossier, summary }) => (
-              <span key={dossier.id} className={`inline-flex items-center gap-1.5 ${summary.blocked || summary.overdue ? "font-semibold text-crit" : ""}`}>
-                <i className={`size-1.5 rounded-full ${STEP_DOT[summary.state]}`} />{td(dossier.type)} <span className="num">{summary.done}/{summary.total}</span>
-              </span>
-            ))}
+        <Dossiers r={r} />
+        {(r.stats.late > 0 || r.openReserves > 0) && (
+          <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-line pt-3 text-[13px]">
+            {r.stats.late > 0 && <span className="font-semibold text-crit">{t("lateTasks", { n: r.stats.late })}</span>}
+            {r.openReserves > 0 && <span className="text-muted">{t("openReserves", { n: r.openReserves })}</span>}
           </div>
         )}
-        <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-[13px] text-muted">
-          <span>{t("lateTasks", { n: r.stats.late })}</span><span>{t("openReserves", { n: r.openReserves })}</span>
-          {r.pending > 0 && isStaff(user, r.ctx) && <span className="font-bold text-brand">{t("toValidate", { n: r.pending })}</span>}
-        </div>
       </Link>
     );
   };
 
+  /** Site ouvert ou clôturé : une ligne suffit. */
+  const CompactRow = ({ r }: { r: Row }) => (
+    <Link href={`/sites/${r.project.id}`} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-0 hover:bg-sunk/50 active:bg-sunk">
+      <div className="min-w-0 flex-1">
+        <b className="block truncate text-[15px]">{r.project.name}</b>
+        <span className="num block truncate text-[13px] text-muted">{[r.project.city, r.project.openingDate ? `${t("openedOn")} ${fmtDate(r.project.openingDate)}` : null].filter(Boolean).join(" · ")}</span>
+      </div>
+      {r.openReserves > 0 && <span className="pill bg-warn-soft text-warn">{r.openReserves}</span>}
+      <span className="hidden sm:block"><Dossiers r={r} /></span>
+      <Icon name="chevron" className="size-4 text-muted" />
+    </Link>
+  );
+
+  const Kpi = ({ v, l, alert }: { v: number; l: string; alert?: boolean }) => (
+    <div className="px-2 py-3.5 text-center">
+      <div className="num text-[28px] leading-none font-bold">{v}{alert && v > 0 && <span className="ms-1 inline-block size-2 rounded-full bg-white align-top" />}</div>
+      <div className="mt-1 text-[11.5px] leading-tight opacity-85">{l}</div>
+    </div>
+  );
+
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2.5">
+      <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
-          <div className="eyebrow">{user.orgName}</div>
-          <h1 className="text-[28px] leading-tight font-extrabold">{t("title")}</h1>
+          <div className="eyebrow truncate">{user.orgName}</div>
+          <h1 className="text-2xl font-bold">{t("title")}</h1>
         </div>
         {canCreate && <Link href="/sites/nouveau" className="btn btn-primary">+ {t("newSite")}</Link>}
       </div>
-      <div className="mt-4 mb-5 grid grid-cols-2 gap-2.5 md:grid-cols-5">
+      <div className="mt-4 grid grid-cols-4 divide-x divide-white/25 rounded-2xl bg-brand text-white shadow-sm rtl:divide-x-reverse">
         <Kpi v={active.length} l={t("kpiActive")} />
-        <Kpi v={kLate} l={t("kpiLate")} alert />
-        {staffAny ? <Kpi v={kPending} l={t("kpiPending")} alert /> : <Kpi v={opened.length} l={t("kpiOpened")} />}
-        <Kpi v={kReserves} l={t("kpiReserves")} alert />
-        <div className="col-span-2 md:col-span-1"><Kpi v={staffAny ? kBlocked : kSoon} l={staffAny ? t("kpiBlocked") : t("kpiSoon")} alert={staffAny} /></div>
+        <Kpi v={opened.length} l={t("kpiOpened")} />
+        <Kpi v={reserves} l={t("kpiReserves")} />
+        <Kpi v={blocked} l={t("kpiBlocked")} alert />
       </div>
-
-      {rows.length === 0 && <div className="rounded-[10px] border-[1.5px] border-dashed border-line px-5 py-7 text-center text-muted">{t("empty")}</div>}
+      {rows.length === 0 && <div className="mt-8 rounded-2xl border border-dashed border-line p-8 text-center text-muted">{t("empty")}</div>}
       {active.length > 0 && (
-        <>
-          <h2 className="mb-3 text-[19px] font-bold">{t("active")}</h2>
-          <div className="grid gap-3 sm:grid-cols-[repeat(auto-fill,minmax(310px,1fr))]">{active.map((r) => <Card key={r.project.id} r={r} />)}</div>
-        </>
+        <section className="mt-7">
+          <h2 className="mb-3 text-[15px] font-bold">{t("active")} <span className="num font-normal text-muted">{active.length}</span></h2>
+          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">{active.map((r) => <ActiveCard key={r.project.id} r={r} />)}</div>
+        </section>
       )}
-
-      {due.length > 0 && (
-        <>
-          <h2 className="mt-7 mb-3 text-[19px] font-bold">{t("priorities")}</h2>
-          <div className="card overflow-x-auto">
-            <table className="w-full min-w-[620px] border-collapse text-sm">
-              <thead><tr><th className="th text-start">{t("colDue")}</th><th className="th text-start">{t("colSite")}</th><th className="th text-start">{t("colLot")}</th><th className="th text-start">{t("colTask")}</th><th className="th text-end">{t("colVerified")}</th></tr></thead>
-              <tbody>
-                {due.map(({ task, lot, site }) => (
-                  <tr key={task.id} className="border-t border-line">
-                    <td className={`num px-2.5 py-2 ${task.endDate! < on ? "font-semibold text-crit shadow-[inset_3px_0_0_var(--color-crit)]" : ""}`}>{fmtDate(task.endDate, true)}</td>
-                    <td className="px-2.5 py-2">{site}</td><td className="px-2.5 py-2">{lot?.name}</td><td className="px-2.5 py-2">{task.title}</td>
-                    <td className="num px-2.5 py-2 text-end">{pct(task.verified)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
-
-      {opened.length > 0 && (
-        <>
-          <h2 className="mt-7 mb-3 text-[19px] font-bold">{t("opened")}</h2>
-          <div className="grid gap-3 sm:grid-cols-[repeat(auto-fill,minmax(310px,1fr))]">{opened.map((r) => <Card key={r.project.id} r={r} />)}</div>
-        </>
-      )}
+      {[[t("opened"), opened], [t("closed"), closed]].map(([title, list]) => (list as Row[]).length === 0 ? null : (
+        <section key={title as string} className="mt-7">
+          <h2 className="mb-3 text-[15px] font-bold">{title as string} <span className="num font-normal text-muted">{(list as Row[]).length}</span></h2>
+          <div className="card overflow-hidden">{(list as Row[]).map((r) => <CompactRow key={r.project.id} r={r} />)}</div>
+        </section>
+      ))}
     </>
   );
 }

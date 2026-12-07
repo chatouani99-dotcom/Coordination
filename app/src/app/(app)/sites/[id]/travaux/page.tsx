@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
@@ -9,6 +10,7 @@ import { canDeclareProgress, canEditWorks } from "@/lib/policy";
 import { plannedPct, today } from "@/lib/progress";
 import { ProgressBar, fmtDate, pct } from "@/components/ui";
 import { ConfirmButton } from "@/components/client";
+import { Icon } from "@/components/icons";
 
 // Colonnes : Travaux | Début | Fin | Prévu | Validé | Déclaré | action. Sur téléphone : Travaux | Validé | action.
 const GRID = "grid grid-cols-[minmax(0,1fr)_3.75rem_auto] items-start gap-x-2 lg:grid-cols-[minmax(0,1fr)_4.25rem_4.25rem_4.5rem_4.5rem_4.75rem_6.75rem]";
@@ -66,6 +68,11 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   return (
     <div>
       {erreur === "dates" && <p role="alert" className="mb-3 rounded-lg bg-crit-soft px-3 py-2 text-sm text-crit">{t("badDates")}</p>}
+      {editable && pending.length > 0 && (
+        <Link href={`/sites/${id}/validations`} className="mb-3 flex items-center gap-3 rounded-2xl bg-brand px-4 py-3 text-sm font-semibold text-white">
+          <span className="min-w-0 flex-1">{t("pendingBanner", { n: pending.length })}</span><Icon name="chevron" className="size-4" />
+        </Link>
+      )}
       <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted">
         <span className="flex items-center gap-1.5"><i className="h-2 w-[18px] rounded-sm bg-brand" />{t("legendVerified")}</span>
         <span className="flex items-center gap-1.5"><i className="hatch h-2 w-[18px] rounded-sm" />{t("legendDeclared")}</span>
@@ -79,8 +86,9 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         for (const x of mine) { w += x.weight; v += x.weight * x.verified; r += x.weight * (declared.get(x.id)?.pct ?? x.verified); pl += x.weight * plannedPct(x, on); }
         const s = w ? { v: v / w, r: r / w, pl: pl / w } : { v: 0, r: 0, pl: 0 };
         return (
-          <section key={l.id} className="card mb-3 overflow-hidden">
-            <details open={ls.length <= 4 || canDeclare} className="group/lot">
+          <section key={l.id} id={l.id} className="card mb-3 scroll-mt-20 overflow-hidden">
+            {/* Tous les lots sont dépliés : la liste complète des travaux se lit d'un seul trait. */}
+            <details open className="group/lot">
               <summary className="flex cursor-pointer items-center gap-3 px-3.5 py-3 hover:bg-sunk/40">
                 <span className="code hidden sm:inline">{l.code ?? "LOT"}</span>
                 <span className="min-w-0 flex-1">
@@ -91,7 +99,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                   <ProgressBar verified={s.v} declared={s.r} planned={dated ? s.pl : null} />
                   {dated && <span className="mt-1 block text-xs whitespace-nowrap text-muted">{t("planned", { pct: Math.round(s.pl) })}</span>}
                 </span>
-                <span className="display num w-14 flex-none text-end text-xl font-extrabold">{Math.round(s.v)}%</span>
+                <span className="num w-14 flex-none text-end text-xl font-bold">{Math.round(s.v)}%</span>
               </summary>
 
               <div className={`${GRID} th border-t border-line`}>

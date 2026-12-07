@@ -42,7 +42,6 @@ const M = {
     kpiActive: ["Sites en cours", "Sites in progress", "مواقع قيد الإنجاز"],
     kpiOpened: ["Sites ouverts à solder", "Opened, to close out", "مواقع مفتوحة قيد التسوية"],
     kpiDossiers: ["Dossiers en cours", "Files in progress", "ملفات قيد المعالجة"],
-    kpiBlocked: ["Dossiers bloqués ou en retard", "Files blocked or overdue", "ملفات متوقفة أو متأخرة"],
     empty: ["Aucun site ne vous est attribué pour le moment.", "No site has been assigned to you yet.", "لم يُسند إليك أي موقع بعد."],
     active: ["En cours", "In progress", "قيد الإنجاز"],
     opened: ["Ouverts — à solder", "Opened — to close out", "مفتوحة — قيد التسوية"],
@@ -404,7 +403,6 @@ const M3 = {
   common: { confirmDelete: ["Supprimer définitivement ?", "Delete permanently?", "حذف نهائي؟"] },
   dash: {
     noOpeningDate: ["Date d'ouverture à fixer", "Opening date to be set", "تاريخ الافتتاح غير محدد"],
-    kpiReserves: ["Réserves ouvertes", "Open snags", "تحفظات مفتوحة"],
     kpiActive: ["En cours", "In progress", "قيد الإنجاز"],
     kpiOpened: ["Ouverts", "Opened", "مفتوحة"],
     kpiBlocked: ["Dossiers bloqués", "Files blocked", "ملفات متوقفة"],
@@ -446,10 +444,8 @@ const M4 = {
     ok: ["Dans les temps", "On track", "في الوقت"],
   },
   site: {
-    tabWorks: ["Lots & avancement", "Lots & progress", "الحصص والتقدم"],
     tabPlanning: ["Planning", "Schedule", "الجدول الزمني"],
     tabValidations: ["Validations", "Approvals", "المصادقات"],
-    tabReports: ["Rapport", "Report", "التقرير"],
     crumb: ["Tableau de bord", "Dashboard", "لوحة المتابعة"],
     statVerified: ["validé", "validated", "مصادق عليه"],
     statPlanned: ["prévu ce jour", "planned to date", "المتوقع اليوم"],
@@ -513,12 +509,8 @@ const M4 = {
   },
   dash: {
     verified: ["validé", "validated", "مصادق عليه"],
-    kpiActive: ["Sites actifs", "Active sites", "مواقع نشطة"],
     kpiLate: ["Sites en retard", "Sites behind schedule", "مواقع متأخرة"],
     kpiPending: ["Avancements à valider", "Progress to approve", "تقدم للمصادقة"],
-    kpiOpened: ["Sites ouverts", "Opened sites", "مواقع مفتوحة"],
-    kpiReserves: ["Réserves ouvertes", "Open snags", "تحفظات مفتوحة"],
-    kpiBlocked: ["Dossiers bloqués ou en retard", "Files blocked or overdue", "ملفات متوقفة أو متأخرة"],
     kpiSoon: ["Ouvertures sous 30 jours", "Openings within 30 days", "افتتاحات خلال 30 يوما"],
     toValidate: ["{n} à valider", "{n} to approve", "{n} للمصادقة"],
     priorities: ["Priorités des 7 prochains jours", "Priorities for the next 7 days", "أولويات الأيام السبعة القادمة"],
@@ -527,11 +519,49 @@ const M4 = {
     colLot: ["Lot", "Lot", "الحصة"],
     colTask: ["Tâche", "Task", "المهمة"],
     colVerified: ["Validé", "Validated", "المصادق"],
-    active: ["Sites en cours", "Sites in progress", "مواقع قيد الإنجاز"],
-    opening: ["Ouverture", "Opening", "الافتتاح"],
   },
 };
 for (const [ns, keys] of Object.entries(M4)) M[ns] = { ...(M[ns] ?? {}), ...keys };
+
+// Page d'un site : synthèse et rubriques.
+const M5 = {
+  site: {
+    todoTitle: ["À traiter", "Needs attention", "للمعالجة"],
+    todoDossier: ["{title} : {step}", "{title}: {step}", "{title}: {step}"],
+    todoPending: ["{n} déclaration(s) d'avancement à valider", "{n} progress declaration(s) to approve", "{n} تصريحات تقدم للمصادقة"],
+    todoReserves: ["{n} réserve(s) corrigée(s) à vérifier", "{n} fixed snag(s) to check", "{n} تحفظات مصححة للتحقق"],
+    todoMeeting: ["{title} — {when}", "{title} — {when}", "{title} — {when}"],
+    todoActions: ["{n} action(s) de réunion à solder", "{n} meeting action(s) open", "{n} إجراءات اجتماع معلقة"],
+    nTasks: ["{n} tâches", "{n} tasks", "{n} مهام"],
+    plannedShort: ["prévu {pct} %", "planned {pct}%", "المتوقع {pct}%"],
+    noDates: ["dates à fixer", "dates to be set", "التواريخ غير محددة"],
+    nToCheck: ["{n} à vérifier", "{n} to check", "{n} للتحقق"],
+    openShort: ["ouvertes", "open", "مفتوحة"],
+    nBlocked: ["{n} bloqué(s)", "{n} blocked", "{n} متوقفة"],
+    doneShort: ["terminés", "complete", "مكتملة"],
+    nActions: ["{n} action(s)", "{n} action(s)", "{n} إجراءات"],
+    nextShort: ["prochaine", "next", "القادم"],
+    lastVisit: ["dernière visite", "last visit", "آخر زيارة"],
+    statPlanned: ["prévu ce jour", "planned to date", "المتوقع اليوم"],
+    statLate: ["tâches hors délai", "tasks overdue", "مهام متأخرة"],
+    statReserves: ["réserves ouvertes", "open snags", "تحفظات مفتوحة"],
+    statDossiers: ["dossiers en cours", "files in progress", "ملفات جارية"],
+    unassigned: ["À attribuer", "Not assigned", "غير مسندة"],
+    nLate: ["{n} hors délai", "{n} overdue", "{n} متأخرة"],
+    openReservesTitle: ["Réserves ouvertes ({n})", "Open snags ({n})", "تحفظات مفتوحة ({n})"],
+    progress: ["Avancement validé", "Validated progress", "التقدم المصادق عليه"],
+  },
+  dash: {
+    kpiReserves: ["Réserves ouvertes", "Open snags", "تحفظات مفتوحة"],
+    kpiOpened: ["Ouverts", "Opened", "مفتوحة"],
+    kpiBlocked: ["Dossiers bloqués", "Files blocked", "ملفات متوقفة"],
+    opened: ["Ouverts — à solder", "Opened — to close out", "مفتوحة — قيد التسوية"],
+  },
+  works: {
+    pendingBanner: ["{n} déclaration(s) d'entreprise à valider", "{n} contractor declaration(s) to approve", "{n} تصريحات مقاولات للمصادقة"],
+  },
+};
+for (const [ns, keys] of Object.entries(M5)) M[ns] = { ...(M[ns] ?? {}), ...keys };
 
 ["fr", "en", "ar"].forEach((locale, i) => {
   const out = Object.fromEntries(Object.entries(M).map(([ns, keys]) => [ns, Object.fromEntries(Object.entries(keys).map(([k, v]) => [k, v[i]]))]));

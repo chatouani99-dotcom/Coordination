@@ -8,6 +8,7 @@ const P: Record<string, string> = {
   journal: "M4 5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2V5Zm0 14a2 2 0 0 1 2-2h12M9 7h5",
   reports: "M4 20V10m6 10V4m6 16v-7m4 7H2",
   team: "M16 20v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm11.5 9v-1a4 4 0 0 0-3-3.9M15.5 4.1a3.5 3.5 0 0 1 0 6.8",
+  planning: "M4 6h9M9 12h11M4 18h8",
   menu: "M4 7h16M4 12h16M4 17h16",
   back: "M15 5l-7 7 7 7",
   chevron: "M9 5l7 7-7 7",

@@ -62,7 +62,9 @@ Fait :
 
 - déclarations d'avancement par les entreprises et onglet Validations (valider, ajuster, refuser, historique) ;
 - planning Gantt par lot et par tâche ;
-- présentation reprise du pilote : en-tête de site avec chiffres clés, onglets, tableaux de lots, logo CHATTAL (interface et PDF).
+- page de site sans onglets : bandeau de synthèse, points à traiter, une tuile par rubrique, puis le détail par lot, par dossier et par réserve ;
+- liste complète des travaux par lot, en tableau (Travaux, Début, Fin, Prévu, Validé, Déclaré) ;
+- logo CHATTAL (en blanc sur le bandeau rouge, en couleur sur les PDF et la page de connexion).
 
 À faire : configuration de l'envoi d'e-mails, archivage des sites clôturés.
 

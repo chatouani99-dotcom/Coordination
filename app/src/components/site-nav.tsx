@@ -2,26 +2,32 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { Icon } from "./icons";
 
-export type Section = { key: string; href: string; label: string; count?: number; prefix?: boolean };
+export type Section = { key: string; href: string; label: string; prefix?: boolean };
 
-/** Onglets d'un site. La barre reste collée sous le bandeau et l'onglet actif est amené à l'écran sur téléphone. */
-export function SiteTabs({ sections }: { sections: Section[] }) {
+/**
+ * En-tête d'un site, sans barre d'onglets : la page du site présente tout et mène à chaque rubrique ;
+ * dans une rubrique, un seul geste ramène à la page du site.
+ */
+export function SiteNav({ base, siteName, meta, pill, sections, editHref, labels }: {
+  base: string; siteName: string; meta: string; pill: React.ReactNode; sections: Section[]; editHref: string | null;
+  labels: { allSites: string; edit: string };
+}) {
   const path = usePathname();
-  const active = useRef<HTMLAnchorElement>(null);
-  useEffect(() => { active.current?.scrollIntoView({ block: "nearest", inline: "center" }); }, [path]);
+  const current = sections.find((s) => (s.prefix ? path.startsWith(s.href) : path === s.href));
+  const home = path === base || path === `${base}/modifier`;
   return (
-    <nav className="sticky top-[59px] z-20 -mx-4 mb-5 flex gap-0.5 overflow-x-auto border-b border-line bg-bg px-4 [scrollbar-width:none]">
-      {sections.map((s) => {
-        const on = s.prefix ? path.startsWith(s.href) : path === s.href;
-        return (
-          <Link key={s.key} href={s.href} ref={on ? active : undefined} aria-current={on ? "page" : undefined}
-            className={`-mb-px border-b-[3px] px-3 py-2.5 text-sm font-semibold whitespace-nowrap ${on ? "border-brand text-ink" : "border-transparent text-muted hover:text-ink"}`}>
-            {s.label}{Number(s.count) > 0 && <span className="num ms-1.5 rounded-full bg-brand px-1.5 py-px text-[11px] text-white">{s.count}</span>}
-          </Link>
-        );
-      })}
-    </nav>
+    <div className="mb-4">
+      <Link href={home ? "/" : base} className="-ms-1 inline-flex items-center gap-0.5 py-1 text-[13px] font-semibold text-muted hover:text-ink">
+        <Icon name="back" className="size-4" />{home ? labels.allSites : siteName}
+      </Link>
+      <div className="mt-0.5 flex items-center gap-2">
+        <h1 className="min-w-0 flex-1 truncate text-[22px] leading-tight font-bold sm:text-2xl">{home ? siteName : current?.label}</h1>
+        {home && pill}
+        {home && editHref && <Link href={editHref} className="btn btn-sm" aria-label={labels.edit}><Icon name="edit" className="size-4" /><span className="hidden sm:inline">{labels.edit}</span></Link>}
+      </div>
+      {home && <div className="truncate text-[13px] text-muted">{meta}</div>}
+    </div>
   );
 }

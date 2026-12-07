@@ -15,22 +15,23 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const directory = canManageDirectory(user);
   return (
     <>
-      {/* Bandeau blanc : le logo CHATTAL est dessiné pour un fond clair. Le liseré rouge porte la couleur de marque. */}
-      <header className="sticky top-0 z-30 border-b-[3px] border-brand bg-surface">
-        <div className="mx-auto flex h-14 max-w-[1180px] items-center gap-5 px-4">
+      <header className="sticky top-0 z-30 bg-brand text-white">
+        <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4">
+          {/* Le logo est dessiné pour un fond clair : sur le bandeau rouge, il passe en blanc. */}
           <Link href="/" className="flex-none" aria-label="CHATTAL Ingénierie & Coordination">
-            <Image src="/logo-chattal.png" alt="CHATTAL Ingénierie & Coordination" width={300} height={100} priority unoptimized className="h-11 w-auto" />
+            <Image src="/logo-chattal.png" alt="CHATTAL Ingénierie & Coordination" width={300} height={100} priority unoptimized className="h-11 w-auto brightness-0 invert" />
           </Link>
           <nav className="hidden gap-1 text-sm font-semibold md:flex">
-            <Link href="/" className="rounded-md px-2.5 py-1.5 hover:bg-sunk">{t("sites")}</Link>
-            {directory && <Link href="/annuaire" className="rounded-md px-2.5 py-1.5 hover:bg-sunk">{t("directory")}</Link>}
+            <Link href="/" className="rounded-md px-2.5 py-1.5 hover:bg-white/15">{t("sites")}</Link>
+            {directory && <Link href="/annuaire" className="rounded-md px-2.5 py-1.5 hover:bg-white/15">{t("directory")}</Link>}
           </nav>
+          {/* Menu : tout ce qui n'est pas le travail du moment (annuaire, langue, compte). */}
           <Dropdown className="relative ms-auto" summary={
-            <summary className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-sunk" aria-label={t("menu")}>
-              <span className="hidden text-end text-[13px] leading-tight md:block"><b className="block">{user.fullName}</b><span className="text-muted">{user.orgName}</span></span>
+            <summary className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-white/15" aria-label={t("menu")}>
+              <span className="hidden text-end text-[13px] leading-tight md:block"><b className="block">{user.fullName}</b><span className="opacity-85">{user.orgName}</span></span>
               <Icon name="menu" className="size-6" />
             </summary>}>
-            <div className="absolute end-0 top-full mt-2 w-64 rounded-[10px] border border-line bg-surface p-2 text-ink shadow-xl">
+            <div className="absolute end-0 top-full mt-2 w-64 rounded-2xl border border-line bg-surface p-2 text-ink shadow-xl">
               <div className="border-b border-line px-3 py-2">
                 <b className="block text-sm">{user.fullName}</b>
                 <span className="block truncate text-[13px] text-muted">{user.orgName}</span>
@@ -48,7 +49,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </Dropdown>
         </div>
       </header>
-      <main className="mx-auto max-w-[1180px] px-4 pt-5 pb-20">{children}</main>
+      <main className="mx-auto max-w-6xl px-4 pt-5 pb-24">{children}</main>
     </>
   );
 }
