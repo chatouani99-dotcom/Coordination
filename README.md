@@ -60,7 +60,11 @@ Fait :
 - journal de visite (effectifs, travaux constatés, photos, texte WhatsApp) ;
 - rapports : état d'avancement PDF, rapport photos PDF, point d'avancement WhatsApp.
 
-À faire : configuration de l'envoi d'e-mails, déclarations d'avancement par les entreprises, planning Gantt, archivage des sites clôturés.
+- déclarations d'avancement par les entreprises et onglet Validations (valider, ajuster, refuser, historique) ;
+- planning Gantt par lot et par tâche ;
+- présentation reprise du pilote : en-tête de site avec chiffres clés, onglets, tableaux de lots, logo CHATTAL (interface et PDF).
+
+À faire : configuration de l'envoi d'e-mails, archivage des sites clôturés.
 
 ## Mise en ligne
 

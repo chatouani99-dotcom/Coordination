@@ -69,7 +69,7 @@ export async function createProject(fd: FormData) {
   if (dup) redirect("/sites/nouveau?erreur=code");
   const id = await createProjectFromTemplate({ ...v, createdBy: user.userId });
   await audit(user.userId, id, "project", id, "create");
-  redirect(`/sites/${id}`);
+  redirect(`/sites/${id}/travaux`);
 }
 
 export async function updateProject(fd: FormData) {
@@ -87,7 +87,7 @@ export async function updateProject(fd: FormData) {
   if (patch.startDate && end && end > patch.startDate) await scheduleUndatedTasks(projectId, patch.startDate, end);
   await audit(user.userId, projectId, "project", projectId, "update", patch);
   revalidatePath(`/sites/${projectId}`, "layout");
-  redirect(`/sites/${projectId}`);
+  redirect(`/sites/${projectId}/travaux`);
 }
 
 // ---------------------------------------------------------------- Travaux
@@ -108,6 +108,43 @@ export async function recordConstat(fd: FormData) {
     }
   });
   revalidatePath(`/sites/${t.projectId}`, "layout");
+}
+
+/** Déclaration d'avancement par l'entreprise du lot. Elle ne compte qu'une fois validée ; une seule en attente par tâche. */
+export async function declareProgress(fd: FormData) {
+  const user = await requireUser();
+  const v = z.object({ taskId: z.string().uuid(), pct, note: optStr(2000) }).parse(data(fd));
+  const [t] = await db.select().from(tasks).where(eq(tasks.id, v.taskId)).limit(1);
+  const [lot] = t ? await db.select().from(lots).where(eq(lots.id, t.lotId)).limit(1) : [];
+  const loaded = t && (await loadProject(user, t.projectId));
+  allow(!!loaded && !!lot && P.canDeclareProgress(user, loaded.ctx, lot));
+  await db.transaction(async (tx) => {
+    // Une nouvelle déclaration remplace celle qui attendait encore.
+    await tx.delete(progressUpdates).where(and(eq(progressUpdates.taskId, t.id), eq(progressUpdates.status, "soumis")));
+    await tx.insert(progressUpdates).values({ id: newId(), projectId: t.projectId, taskId: t.id, source: "declaration", pct: v.pct, note: v.note, submittedBy: user.userId });
+  });
+  revalidatePath(`/sites/${t.projectId}`, "layout");
+}
+
+/** Décision du pilotage sur une déclaration : valider tel quel, retenir un autre pourcentage, ou refuser. */
+export async function reviewDeclaration(fd: FormData) {
+  const user = await requireUser();
+  const v = z.object({
+    updateId: z.string().uuid(), decision: z.enum(["valider", "refuser"]),
+    kept: z.string().trim().optional(), reviewNote: optStr(2000),
+  }).parse(data(fd));
+  const [u] = await db.select().from(progressUpdates).where(eq(progressUpdates.id, v.updateId)).limit(1);
+  const loaded = u && (await loadProject(user, u.projectId));
+  allow(!!loaded && P.canEditWorks(user, loaded.ctx) && u.status === "soumis");
+  const kept = v.kept ? pct.parse(v.kept) : u.pct;
+  await db.transaction(async (tx) => {
+    if (v.decision === "valider") await tx.update(tasks).set({ verified: kept, updatedAt: new Date() }).where(eq(tasks.id, u.taskId));
+    await tx.update(progressUpdates).set({
+      status: v.decision === "valider" ? "valide" : "rejete", keptPct: v.decision === "valider" ? kept : null,
+      reviewedBy: user.userId, reviewedAt: new Date(), reviewNote: v.reviewNote,
+    }).where(eq(progressUpdates.id, u.id));
+  });
+  revalidatePath(`/sites/${u.projectId}`, "layout");
 }
 
 export async function saveTask(fd: FormData) {

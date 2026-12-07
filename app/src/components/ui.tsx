@@ -8,15 +8,29 @@ export function fmtDate(iso: string | null | undefined, short = false): string {
 
 export const pct = (n: number) => `${Math.round(n)} %`;
 
-/** Barre d'avancement : validé en plein, repère vertical pour le prévu à date. */
-export function ProgressBar({ verified, planned }: { verified: number; planned?: number | null }) {
+/** Barre d'avancement : validé en plein, déclaré en hachures, repère vertical pour le prévu à date. */
+export function ProgressBar({ verified, planned, declared }: { verified: number; planned?: number | null; declared?: number | null }) {
   const c = (n: number) => Math.max(0, Math.min(100, n));
   return (
-    <div className="relative h-2 rounded-full bg-line" role="img" aria-label={pct(verified)}>
-      <div className="absolute inset-y-0 start-0 rounded-full bg-brand" style={{ width: `${c(verified)}%` }} />
+    <div className="relative h-2 rounded-[5px] bg-bar" role="img" aria-label={pct(verified)}>
+      {declared != null && declared > verified && <div className="hatch absolute inset-y-0 start-0 rounded-[5px]" style={{ width: `${c(declared)}%` }} />}
+      <div className="absolute inset-y-0 start-0 rounded-[5px] bg-brand" style={{ width: `${c(verified)}%` }} />
       {planned != null && <div className="absolute -inset-y-0.5 w-0.5 bg-ink" style={{ insetInlineStart: `calc(${c(planned)}% - 1px)` }} />}
     </div>
   );
+}
+
+export type Health = "done" | "crit" | "warn" | "ok" | null;
+/** Santé d'un site : écart entre l'avancement validé et le prévu à date. Sans planning daté, pas d'avis. */
+export function health(verified: number, planned: number, opts: { opened: boolean; dated: boolean }): Health {
+  if (opts.opened) return "done";
+  if (!opts.dated) return null;
+  const gap = verified - planned;
+  return gap < -10 ? "crit" : gap < -5 ? "warn" : "ok";
+}
+const HEALTH_TONE = { done: "bg-info-soft text-info", crit: "bg-crit-soft text-crit", warn: "bg-warn-soft text-warn", ok: "bg-ok-soft text-ok" } as const;
+export function HealthPill({ value, labels }: { value: Health; labels: Record<"done" | "crit" | "warn" | "ok", string> }) {
+  return value ? <span className={`pill ${HEALTH_TONE[value]}`}>{labels[value]}</span> : null;
 }
 
 const PHASE_TONE: Record<Phase, string> = {

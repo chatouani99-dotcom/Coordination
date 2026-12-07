@@ -19,7 +19,10 @@
   --color-crit-soft: #fbe7e5;
   --color-info: #2f5f8f;
   --color-info-soft: #e6eef7;
-  --font-sans: var(--font-plex), var(--font-plex-arabic), ui-sans-serif, system-ui, sans-serif;
+  --color-bar: #d9d2d3;
+  --font-sans: var(--ff-body), var(--ff-arabic), "Segoe UI", Arial, sans-serif;
+  --font-display: var(--ff-display), var(--ff-arabic), "Arial Narrow", Arial, sans-serif;
+  --font-mono: var(--ff-mono), ui-monospace, Menlo, Consolas, monospace;
 }
 
 html { background: var(--color-bg); -webkit-text-size-adjust: 100%; }
@@ -27,19 +30,29 @@ html { background: var(--color-bg); -webkit-text-size-adjust: 100%; }
 html, body { max-width: 100%; overflow-x: clip; }
 details > summary { list-style: none; }
 details > summary::-webkit-details-marker { display: none; }
-body { color: var(--color-ink); font-family: var(--font-sans); font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
-:lang(ar) body { font-family: var(--font-plex-arabic), var(--font-plex), sans-serif; font-size: 16px; }
-.num { font-variant-numeric: tabular-nums; }
+body { color: var(--color-ink); font-family: var(--font-sans); font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
+:lang(ar) body { font-family: var(--ff-arabic), var(--ff-body), sans-serif; font-size: 16px; }
+h1, h2, h3, .display { font-family: var(--font-display); letter-spacing: -0.01em; text-wrap: balance; }
+/* Les données chiffrées s'alignent : chasse fixe, chiffres tabulaires. */
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.display.num, .display .num { font-family: var(--font-display); }
+/* Avancement déclaré par l'entreprise, pas encore validé : hachures. */
+.hatch { background: repeating-linear-gradient(135deg, var(--color-brand) 0 3px, transparent 3px 6px); opacity: .45; }
 :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
 
 @layer components {
-  .card { @apply min-w-0 rounded-2xl border border-line bg-surface; }
-  .btn { @apply inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3.5 py-2 text-sm font-semibold whitespace-nowrap transition hover:border-muted disabled:opacity-50; }
+  .card { @apply min-w-0 rounded-[10px] border border-line bg-surface; }
+  .btn { @apply inline-flex min-h-10 items-center justify-center gap-1.5 rounded-[7px] border border-line bg-surface px-3.5 py-2 text-sm font-semibold whitespace-nowrap transition hover:border-muted disabled:opacity-50; }
   .btn-primary { @apply border-brand bg-brand text-white hover:border-brand-dark hover:bg-brand-dark; }
   .btn-sm { @apply min-h-8 px-2.5 py-1 text-[13px]; }
   /* 16 px : en dessous, iOS zoome sur le champ dès qu'on le touche. */
   .field { @apply w-full min-w-0 rounded-lg border border-line bg-surface px-3 py-2 text-base sm:text-[15px]; }
   .label { @apply mb-1 block text-[13px] font-semibold text-muted; }
-  .eyebrow { @apply text-[11.5px] font-bold tracking-wider text-muted uppercase; }
+  .eyebrow { @apply text-[11.5px] font-bold tracking-[.08em] text-muted uppercase; }
   .pill { @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold whitespace-nowrap; }
+  .pill::before { content: ""; @apply size-1.5 flex-none rounded-full bg-current; }
+  .tag { @apply rounded border border-dashed border-muted px-1.5 py-px text-[11px] font-bold tracking-wider text-muted uppercase; }
+  .code { @apply rounded bg-sunk px-1.5 py-0.5 text-xs text-muted; font-family: var(--font-mono); }
+  /* En-têtes de colonnes des tableaux de données. */
+  .th { @apply bg-sunk px-2.5 py-1.5 text-[11.5px] font-bold tracking-[.06em] text-muted uppercase; }
 }

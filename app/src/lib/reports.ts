@@ -8,6 +8,7 @@ import {
 } from "@/db/schema";
 import { projectStats, today } from "./progress";
 import { readFileSync } from "node:fs";
+import { LOGO_PNG } from "./logo";
 import { resolveStored } from "./storage";
 import { localDate, longDateTime } from "./time";
 import { fmtDate } from "@/components/ui";
@@ -112,11 +113,11 @@ function newDoc(layout: "portrait" | "landscape", title: string, subtitle: strin
   doc.on("data", (c: Buffer) => chunks.push(c));
   const done = new Promise<Buffer>((resolve) => doc.on("end", () => resolve(Buffer.concat(chunks))));
   const W = doc.page.width;
-  doc.rect(0, 0, W, 54).fill(RED);
-  doc.fillColor("#fff").font("Helvetica-Bold").fontSize(15).text("CHATTAL", M, 14, { characterSpacing: 2 });
-  doc.font("Helvetica").fontSize(8.5).text("Ingénierie & Coordination", M, 33);
-  doc.font("Helvetica-Bold").fontSize(13).text(title, 180, 13, { width: W - 180 - M, align: "right" });
-  doc.font("Helvetica").fontSize(9.5).text(subtitle, 180, 32, { width: W - 180 - M, align: "right" });
+  // En-tête : logo à gauche, titre à droite, filet rouge dessous.
+  doc.image(LOGO_PNG, M - 6, 6, { height: 48 });
+  doc.fillColor(INK).font("Helvetica-Bold").fontSize(14).text(title, 220, 16, { width: W - 220 - M, align: "right" });
+  doc.fillColor(GREY).font("Helvetica").fontSize(9.5).text(subtitle, 220, 35, { width: W - 220 - M, align: "right" });
+  doc.rect(0, 58, W, 2.5).fill(RED);
   doc.fillColor(INK).y = 72;
   return { doc, done };
 }
