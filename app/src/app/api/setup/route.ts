@@ -8,6 +8,7 @@ import { runMigrations } from "@/db/migrate";
 import { organizations, users } from "@/db/schema";
 import { issueAuthToken } from "@/lib/auth";
 import { seedInitial } from "@/lib/seed";
+import { applyDataPatches } from "@/lib/seed/patches";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,7 @@ export async function GET(req: Request) {
   const migrations = await runMigrations();
   const email = process.env.SEED_ADMIN_EMAIL?.toLowerCase();
   const seed = email ? await seedInitial({ email, name: process.env.SEED_ADMIN_NAME ?? "Yahia" }) : { created: false, sites: 0 };
+  const patches = await applyDataPatches();
   let adminLink: string | null = null;
   if (email) {
     const [admin] = await db.select({ id: users.id, hasPassword: users.passwordHash }).from(users)
@@ -32,7 +34,7 @@ export async function GET(req: Request) {
       .where(and(eq(users.email, email), eq(organizations.type, "chattal"), eq(users.access, "manager"))).limit(1);
     if (admin && !admin.hasPassword) adminLink = await issueAuthToken(admin.id, "invite");
   }
-  return Response.json({ migrations, seeded: seed.created, sites: seed.sites, adminLink, checks: await selfCheck() });
+  return Response.json({ migrations, seeded: seed.created, sites: seed.sites, patches, adminLink, checks: await selfCheck() });
 }
 
 /** Vérifie ce qui dépend du serveur : écriture dans le dossier des fichiers, génération de PDF, configuration des e-mails. */

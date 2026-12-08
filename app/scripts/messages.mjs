@@ -563,6 +563,22 @@ const M5 = {
 };
 for (const [ns, keys] of Object.entries(M5)) M[ns] = { ...(M[ns] ?? {}), ...keys };
 
+// Diagramme de Gantt.
+const M6 = {
+  planning: {
+    kTasks: ["tâches planifiées", "tasks scheduled", "مهام مبرمجة"],
+    kDone: ["terminées", "finished", "منتهية"],
+    kLate: ["hors délai", "overdue", "متأخرة"],
+    legendPlanned: ["Durée prévue", "Planned duration", "المدة المتوقعة"],
+    legendVerified: ["Avancement validé", "Validated progress", "التقدم المصادق عليه"],
+    legendDone: ["Terminé", "Finished", "منتهٍ"],
+    legendLate: ["Hors délai", "Overdue", "متأخر"],
+    todayShort: ["Auj.", "Today", "اليوم"],
+    hint: ["Faites glisser le diagramme pour parcourir le calendrier. Les dates se modifient dans Travaux, sur chaque tâche.", "Drag the chart to move along the calendar. Dates are edited in Works, on each task.", "اسحب المخطط للتنقل في التقويم. تُعدَّل التواريخ في الأشغال، على كل مهمة."],
+  },
+};
+for (const [ns, keys] of Object.entries(M6)) M[ns] = { ...(M[ns] ?? {}), ...keys };
+
 ["fr", "en", "ar"].forEach((locale, i) => {
   const out = Object.fromEntries(Object.entries(M).map(([ns, keys]) => [ns, Object.fromEntries(Object.entries(keys).map(([k, v]) => [k, v[i]]))]));
   writeFileSync(new URL(`../messages/${locale}.json`, import.meta.url), JSON.stringify(out, null, 2) + "\n");

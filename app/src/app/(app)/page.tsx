@@ -83,8 +83,8 @@ export default async function Page() {
 
   const Kpi = ({ v, l, alert }: { v: number; l: string; alert?: boolean }) => (
     <div className="px-2 py-3.5 text-center">
-      <div className="num text-[28px] leading-none font-bold">{v}{alert && v > 0 && <span className="ms-1 inline-block size-2 rounded-full bg-white align-top" />}</div>
-      <div className="mt-1 text-[11.5px] leading-tight opacity-85">{l}</div>
+      <div className={`num text-[26px] leading-none font-bold ${alert && v > 0 ? "text-crit" : ""}`}>{v}</div>
+      <div className="mt-1 text-[11.5px] leading-tight text-muted">{l}</div>
     </div>
   );
 
@@ -97,7 +97,7 @@ export default async function Page() {
         </div>
         {canCreate && <Link href="/sites/nouveau" className="btn btn-primary">+ {t("newSite")}</Link>}
       </div>
-      <div className="mt-4 grid grid-cols-4 divide-x divide-white/25 rounded-2xl bg-brand text-white shadow-sm rtl:divide-x-reverse">
+      <div className="card mt-4 grid grid-cols-4 divide-x divide-line rtl:divide-x-reverse">
         <Kpi v={active.length} l={t("kpiActive")} />
         <Kpi v={opened.length} l={t("kpiOpened")} />
         <Kpi v={reserves} l={t("kpiReserves")} />

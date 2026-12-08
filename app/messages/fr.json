@@ -464,7 +464,14 @@
     "legendToday": "Aujourd'hui",
     "legendOpening": "Ouverture",
     "colLabel": "Lots et tâches",
-    "undated": "{n} tâche(s) sans dates n'apparaissent pas dans le planning."
+    "undated": "{n} tâche(s) sans dates n'apparaissent pas dans le planning.",
+    "kTasks": "tâches planifiées",
+    "kDone": "terminées",
+    "kLate": "hors délai",
+    "legendDone": "Terminé",
+    "legendLate": "Hors délai",
+    "todayShort": "Auj.",
+    "hint": "Faites glisser le diagramme pour parcourir le calendrier. Les dates se modifient dans Travaux, sur chaque tâche."
   },
   "validation": {
     "toReview": "Déclarations à valider",

@@ -464,7 +464,14 @@
     "legendToday": "Today",
     "legendOpening": "Opening",
     "colLabel": "Lots and tasks",
-    "undated": "{n} task(s) without dates are not shown."
+    "undated": "{n} task(s) without dates are not shown.",
+    "kTasks": "tasks scheduled",
+    "kDone": "finished",
+    "kLate": "overdue",
+    "legendDone": "Finished",
+    "legendLate": "Overdue",
+    "todayShort": "Today",
+    "hint": "Drag the chart to move along the calendar. Dates are edited in Works, on each task."
   },
   "validation": {
     "toReview": "Declarations to review",

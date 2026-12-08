@@ -70,3 +70,13 @@ export function Dropdown({ className, summary, children }: { className?: string;
     </details>
   );
 }
+
+/** Zone défilante du planning : à l'ouverture, elle se place sur la date du jour. */
+export function GanttScroll({ todayX, className, children }: { todayX: number | null; className?: string; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (el && todayX != null) el.scrollLeft = Math.max(0, todayX - el.clientWidth * 0.45);
+  }, [todayX]);
+  return <div ref={ref} className={className} dir="ltr">{children}</div>;
+}

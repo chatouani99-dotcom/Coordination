@@ -11,7 +11,7 @@ import { canSeeDossier, isStaff } from "@/lib/policy";
 import { projectStats, today } from "@/lib/progress";
 import { daysBetween } from "@/lib/templates";
 import { localDate, longDateTime } from "@/lib/time";
-import { ProgressBar, STEP_DOT, dossierSummary, fmtDate, health, pct } from "@/components/ui";
+import { HealthPill, ProgressBar, STEP_DOT, dossierSummary, fmtDate, health, pct } from "@/components/ui";
 import { Icon } from "@/components/icons";
 
 const count = sql<number>`count(*)`;
@@ -52,7 +52,6 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const toCheck = openRes.filter((r) => r.status === "a_verifier").length;
   const pending = Number(pend.n), nRes = openRes.length, nActs = Number(acts.n);
   const base = `/sites/${id}`;
-  const c = (n: number) => Math.max(0, Math.min(100, n));
 
   // Ce qui demande une action maintenant, du plus bloquant au moins urgent.
   const todo: { href: string; text: string; tone: string }[] = [
@@ -78,26 +77,23 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
 
   return (
     <div className="space-y-4">
-      {/* Bandeau rouge : l'état du site en une lecture. */}
-      <section className="rounded-2xl bg-brand p-4 text-white shadow-sm sm:p-5">
+      {/* L'état du site en une lecture. */}
+      <section className="card p-4 sm:p-5">
         <div className="flex items-end justify-between gap-3">
           <div>
-            <div className="text-[11.5px] font-bold tracking-wider uppercase opacity-80">{t("progress")}</div>
+            <div className="eyebrow">{t("progress")}</div>
             <div className="num text-5xl leading-none font-bold sm:text-6xl">{Math.round(stats.verified)}<span className="text-2xl"> %</span></div>
           </div>
           <div className="text-end text-[13px] leading-snug">
-            {hv && <span className="mb-1.5 inline-block rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-brand">{th(hv)}</span>}
-            <div className="opacity-85">{opened ? t("opening") : t("targetOpening")}</div>
-            <b className="num text-[15px]">{fmtDate(opened ? p.openingDate : p.targetOpeningDate)}{left != null && <> · {left < 0 ? t("lateBy", { n: -left }) : t("daysLeft", { n: left })}</>}</b>
+            <div className="mb-1.5"><HealthPill value={hv} labels={{ done: th("done"), crit: th("crit"), warn: th("warn"), ok: th("ok") }} /></div>
+            <div className="text-muted">{opened ? t("opening") : t("targetOpening")}</div>
+            <b className={`num text-[15px] ${left != null && left < 0 ? "text-crit" : ""}`}>{fmtDate(opened ? p.openingDate : p.targetOpeningDate)}{left != null && <> · {left < 0 ? t("lateBy", { n: -left }) : t("daysLeft", { n: left })}</>}</b>
           </div>
         </div>
-        <div className="relative mt-3 h-2.5 rounded-full bg-white/25" role="img" aria-label={pct(stats.verified)}>
-          <div className="absolute inset-y-0 start-0 rounded-full bg-white" style={{ width: `${c(stats.verified)}%` }} />
-          {dated && !opened && <div className="absolute -inset-y-1 w-0.5 bg-white" style={{ insetInlineStart: `calc(${c(stats.planned)}% - 1px)` }} />}
-        </div>
-        <div className="mt-3 grid grid-cols-4 divide-x divide-white/25 text-center rtl:divide-x-reverse">
-          {([[dated && !opened ? pct(stats.planned) : "—", t("statPlanned")], [String(stats.late), t("statLate")], [String(nRes), t("statReserves")], [String(dPending.length), t("statDossiers")]] as [string, string][]).map(([v, l]) => (
-            <div key={l} className="px-1"><div className="num text-xl leading-tight font-bold">{v}</div><div className="text-[11.5px] leading-tight opacity-85">{l}</div></div>
+        <div className="mt-3"><ProgressBar verified={stats.verified} planned={dated && !opened ? stats.planned : null} /></div>
+        <div className="mt-3.5 grid grid-cols-4 divide-x divide-line border-t border-line pt-3 text-center rtl:divide-x-reverse">
+          {([[dated && !opened ? pct(stats.planned) : "—", t("statPlanned"), ""], [String(stats.late), t("statLate"), stats.late ? "text-crit" : ""], [String(nRes), t("statReserves"), nRes ? "text-warn" : ""], [String(dPending.length), t("statDossiers"), ""]] as [string, string, string][]).map(([v, l, tone]) => (
+            <div key={l} className="px-1"><div className={`num text-xl leading-tight font-bold ${tone}`}>{v}</div><div className="text-[11.5px] leading-tight text-muted">{l}</div></div>
           ))}
         </div>
       </section>
