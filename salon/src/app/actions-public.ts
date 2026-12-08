@@ -44,7 +44,7 @@ export async function publicSlots(day: string, serviceIds: string[], masterId: s
   try {
     const { duration } = await bookable(ids.data);
     const masters = (await activeMasters()).filter((m) => !masterId || m.id === masterId);
-    const pics = await dayPicture(db, day, s.hours, masters.map((m) => m.id));
+    const pics = await dayPicture(db, day, s.hours, masters.map((m) => m.id), s.openDays);
     const byTime = new Map<number, string[]>();
     for (const m of masters) {
       const p = pics.get(m.id)!;
@@ -84,7 +84,7 @@ export async function publicBook(input: z.input<typeof bookInput>): Promise<Resu
     await db.transaction(async (tx) => {
       const candidates = (await tx.select({ id: staff.id }).from(staff).where(and(eq(staff.role, "master"), eq(staff.active, true))).orderBy(asc(staff.createdAt), asc(staff.name)).for("update"))
         .filter((m) => !v.masterId || m.id === v.masterId);
-      const pics = await dayPicture(tx, v.day, s.hours, candidates.map((m) => m.id));
+      const pics = await dayPicture(tx, v.day, s.hours, candidates.map((m) => m.id), s.openDays);
       // "No preference" goes to the free master with the lightest day.
       const free = candidates.filter((m) => { const p = pics.get(m.id)!; return !overlapsBusy(v.startMin, duration, p.busy) && !placementProblem(v.startMin, duration, p.window, p.blocks, p.busy); })
         .sort((a, b) => pics.get(a.id)!.busy.length - pics.get(b.id)!.busy.length);

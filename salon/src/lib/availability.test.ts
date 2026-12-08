@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { blocksOn, freeStarts, placementProblem, weekdayOf, workWindow, type DayHours } from "./availability";
+import { blocksOn, freeStarts, hoursOn, placementProblem, weekdayOf, workWindow, type DayHours } from "./availability";
 
 const salon: DayHours[] = Array.from({ length: 7 }, (_, i) => ({ open: 600, close: 1320, closed: i === 0 })); // closed on Sunday
 const TUE = "2026-12-01", SUN = "2026-12-06", WED = "2026-12-02";
@@ -35,4 +35,21 @@ test("placement and free starts", () => {
   expect(freeStarts(30, w, lunch, [{ from: 600, to: 630 }])).toEqual([630, 690]);
   expect(freeStarts(30, w, [], [], 30, 650)).toEqual([660, 690]);
   expect(freeStarts(30, null, [], [])).toEqual([]);
+});
+
+test("an exceptional opening day opens a closed weekday for the whole team, on that date only", () => {
+  const open = [{ day: SUN, open: 660, close: 1080 }];
+  expect(hoursOn(SUN, salon, open)).toEqual({ open: 660, close: 1080, closed: false });
+  expect(hoursOn("2026-12-13", salon, open).closed).toBe(true);
+  expect(workWindow(SUN, salon, [], "lisa")).toBeNull();
+  expect(workWindow(SUN, salon, [], "lisa", open)).toEqual({ from: 660, to: 1080 });
+  // A master with her own week (Tuesday only) is still bookable on the exceptional Sunday, and her Tuesday is untouched.
+  const own = [{ staffId: "ana", weekday: 2, startMin: 720, endMin: 1080 }];
+  expect(workWindow(SUN, salon, own, "ana", open)).toEqual({ from: 660, to: 1080 });
+  expect(workWindow(TUE, salon, own, "ana", open)).toEqual({ from: 720, to: 1080 });
+  expect(workWindow("2026-12-13", salon, own, "ana", open)).toBeNull();
+  // A day off on that date still blocks her.
+  const off = blocksOn(SUN, [{ staffId: "ana", weekday: null, day: SUN, startMin: 0, endMin: 1439, label: null }], "ana");
+  expect(freeStarts(60, workWindow(SUN, salon, own, "ana", open), off, [])).toEqual([]);
+  expect(freeStarts(60, workWindow(SUN, salon, [], "lisa", open), [], []).length).toBeGreaterThan(0);
 });

@@ -28,7 +28,7 @@ const apptInput = z.object({
 export async function saveAppointment(input: z.input<typeof apptInput>): Promise<Result> {
   return run(async (me) => {
     const v = apptInput.parse(input);
-    const { hours, booking } = await getSettings();
+    const { hours, booking, openDays } = await getSettings();
     // A master may add an appointment, within limits: a new one, for herself, from today on, and never against her hours or a break.
     const byMaster = !isDesk(me.role);
     if (byMaster) {
@@ -40,7 +40,7 @@ export async function saveAppointment(input: z.input<typeof apptInput>): Promise
       // Lock the master's row so two desks cannot book the same slot at the same moment.
       const [m] = await tx.select({ id: staff.id }).from(staff).where(and(eq(staff.id, v.masterId), eq(staff.role, "master"), eq(staff.active, true))).for("update");
       if (!m) refuse("Choose a master.");
-      const pic = (await dayPicture(tx, v.day, hours, [v.masterId])).get(v.masterId)!;
+      const pic = (await dayPicture(tx, v.day, hours, [v.masterId], openDays)).get(v.masterId)!;
       const others = pic.busy.filter((b) => b.id !== v.id);
       if (!v.id) {
         // The same booking sent twice (retry, double tap) is the booking already made, not a clash with itself.
@@ -75,14 +75,14 @@ export async function saveAppointment(input: z.input<typeof apptInput>): Promise
 export async function moveAppointment(id: string, day: string, startMin: number, masterId: string, force = false): Promise<Result> {
   return run(async () => {
     if (!isDay(day) || !Number.isInteger(startMin)) refuse("Check the fields.");
-    const { hours } = await getSettings();
+    const { hours, openDays } = await getSettings();
     return db.transaction(async (tx): Promise<Result | void> => {
       const [m] = await tx.select({ id: staff.id }).from(staff).where(and(eq(staff.id, masterId), eq(staff.role, "master"), eq(staff.active, true))).for("update");
       if (!m) refuse("Choose a master.");
       const [a] = await tx.select().from(appointments).where(eq(appointments.id, id));
       if (!a) refuse("Appointment not found.");
       if (a.ticketId) refuse("Already paid: this appointment can no longer be changed.");
-      const pic = (await dayPicture(tx, day, hours, [masterId])).get(masterId)!;
+      const pic = (await dayPicture(tx, day, hours, [masterId], openDays)).get(masterId)!;
       const others = pic.busy.filter((b) => b.id !== id);
       if (overlapsBusy(startMin, a.durationMin, others)) refuse(PROBLEM_TEXT.busy);
       const problem = placementProblem(startMin, a.durationMin, pic.window, pic.blocks, others);

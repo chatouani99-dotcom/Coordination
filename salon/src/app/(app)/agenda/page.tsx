@@ -9,7 +9,7 @@ import { isDesk } from "@/lib/policy";
 import { dayPicture } from "@/lib/schedule";
 import { agendaRange, getSettings } from "@/lib/settings";
 import { confirmText, declineText, reminderText, waLink } from "@/lib/whatsapp";
-import { weekdayOf } from "@/lib/availability";
+import { hoursOn, weekdayOf } from "@/lib/availability";
 import { AgendaGrid, type Prefill } from "./grid";
 import { Requests } from "./requests";
 
@@ -25,7 +25,7 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
   const week = sp.v === "week";
   const desk = isDesk(me.role);
   const s = await getSettings();
-  const range = agendaRange(s.hours);
+  const range = agendaRange(s.hours, s.openDays);
   const salon = title(s.salon.name);
 
   // A master may add appointments in her own column when the salon allows it (Settings).
@@ -59,7 +59,7 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
         <div className="card overflow-x-auto">
           <div className="grid min-w-[840px] grid-cols-7 divide-x divide-line">
             {days.map((d) => {
-              const mine = rows.filter((a) => a.day === d), closed = s.hours[weekdayOf(d)].closed;
+              const mine = rows.filter((a) => a.day === d), closed = hoursOn(d, s.hours, s.openDays).closed;
               return (
                 <div key={d} className={`min-h-64 ${closed ? "bg-sunk" : ""}`}>
                   <Link href={`/agenda?d=${d}`} className={`flex items-baseline justify-between gap-1 border-b border-line px-2 py-2 text-sm font-bold capitalize hover:bg-brand-soft ${d === today ? "text-brand" : ""}`}>
@@ -89,7 +89,7 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
     .map((a) => ({ id: a.id, day: a.day, startMin: a.startMin, durationMin: a.durationMin, masterId: a.masterId, clientName: a.clientName, clientPhone: desk ? a.clientPhone : null, items: a.items, status: a.status, note: a.note, ticketId: a.ticketId, online: a.source === "online", by: addedBy(a.createdBy) }));
   const svc = await db.select({ id: services.id, category: services.category, name: services.name, priceCents: services.priceCents, durationMin: services.durationMin, variablePrice: services.variablePrice })
     .from(services).where(eq(services.active, true)).orderBy(asc(services.sort));
-  const pics = await dayPicture(db, day, s.hours, masters.map((m) => m.id));
+  const pics = await dayPicture(db, day, s.hours, masters.map((m) => m.id), s.openDays);
   const avail = masters.map((m) => { const p = pics.get(m.id)!; return { masterId: m.id, window: p.window, blocks: p.blocks }; });
 
   // The desk's to-do list: online requests waiting for an answer, and tomorrow's clients to remind.

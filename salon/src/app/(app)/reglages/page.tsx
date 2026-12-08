@@ -3,11 +3,11 @@ import { db } from "@/db";
 import { auditLog, staff } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
 import { timeLabel, salonDay } from "@/lib/format";
-import { tr } from "@/lib/i18n";
+import { INTL, tr } from "@/lib/i18n";
 import { getSettings } from "@/lib/settings";
 import { ActionForm } from "@/components/form";
 import { changeSalonCode, signOutEveryone } from "../../actions";
-import { saveHours, saveRules, saveSalon } from "../../actions-settings";
+import { addOpenDay, removeOpenDay, saveHours, saveRules, saveSalon } from "../../actions-settings";
 import { hhmm, mad } from "@/lib/format";
 import { headers } from "next/headers";
 import { PrinterTools, SignOutAll } from "./client";
@@ -35,6 +35,9 @@ export default async function Reglages() {
   const host = (await headers()).get("host") ?? "";
   const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const order = [1, 2, 3, 4, 5, 6, 0];
+  const today = salonDay();
+  const upcoming = s.openDays.filter((o) => o.day >= today);
+  const dayName = (d: string) => new Intl.DateTimeFormat(INTL[me.locale], { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date(`${d}T12:00:00Z`));
   const METHODS = [["cash", "Cash"], ["card", "Card"], ["transfer", "Transfer"]] as const;
 
   return (
@@ -54,6 +57,7 @@ export default async function Reglages() {
           <button className="btn btn-primary col-span-2 sm:col-span-1">{t("Save")}</button>
         </ActionForm>
 
+        <div className="min-w-0 space-y-3">
         <ActionForm action={saveHours} className="card min-w-0 p-4">
           <h2 className="eyebrow mb-2">{t("Opening hours")}</h2>
           <div className="space-y-1.5">
@@ -69,6 +73,27 @@ export default async function Reglages() {
           <p className="mt-2 text-[13px] text-muted">{t("The agenda and online booking follow these hours. Each master can have her own week in Team.")}</p>
           <button className="btn btn-primary mt-3">{t("Save")}</button>
         </ActionForm>
+
+        <section className="card min-w-0 p-4" id="open-days">
+          <h2 className="eyebrow mb-1">{t("Exceptional opening days")}</h2>
+          <p className="mb-2 text-[13px] text-muted">{t("Open the salon on a date it is normally closed, or with other hours that day. The whole team can be booked on that date; give a day off in Team to anyone who does not come.")}</p>
+          <ul className="space-y-1 text-sm">
+            {upcoming.map((o) => (
+              <li key={o.day} className="flex items-center justify-between gap-2">
+                <span className="num capitalize">{dayName(o.day)} · {hhmm(o.open)}–{hhmm(o.close)}</span>
+                <ActionForm action={removeOpenDay}><input type="hidden" name="day" value={o.day} /><button className="btn btn-sm btn-danger !min-h-8" aria-label={t("Remove")}>✕</button></ActionForm>
+              </li>
+            ))}
+            {!upcoming.length && <li className="text-muted">{t("No exceptional day planned.")}</li>}
+          </ul>
+          <ActionForm action={addOpenDay} resetOnOk className="mt-3 flex flex-wrap items-center gap-1.5">
+            <input type="date" name="day" required min={today} aria-label={t("Date")} className="num h-10 rounded-lg border border-line bg-surface px-2 text-sm" />
+            <input type="time" name="open" required defaultValue="10:00" aria-label={t("opens")} className="num h-10 w-[5.6rem] rounded-lg border border-line bg-surface px-1.5" />
+            <input type="time" name="close" required defaultValue="21:00" aria-label={t("closes")} className="num h-10 w-[5.6rem] rounded-lg border border-line bg-surface px-1.5" />
+            <button className="btn btn-sm">{t("Add this day")}</button>
+          </ActionForm>
+        </section>
+        </div>
 
         <ActionForm action={saveRules} className="card min-w-0 space-y-4 p-4 lg:col-span-2">
           <div className="grid gap-4 sm:grid-cols-3">

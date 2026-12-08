@@ -8,6 +8,7 @@ import { audit, fields, flag, money, refuse, run, type Result } from "@/lib/acti
 import { newId } from "@/lib/crypto";
 import { isDay } from "@/lib/format";
 import { getSettings, saveSetting, type DayHours } from "@/lib/settings";
+import { salonDay } from "@/lib/format";
 
 const hhmmToMin = z.string().regex(/^\d{1,2}:\d{2}$/).transform((s) => { const [h, m] = s.split(":").map(Number); return h * 60 + m; });
 const int = (min: number, max: number) => z.coerce.number().int().min(min).max(max);
@@ -56,6 +57,32 @@ export async function saveRules(_: Result, fd: FormData): Promise<Result> {
     await saveSetting("loyalty", { enabled: v.loyaltyEnabled, pointsPer10Mad: v.pointsPer10Mad, pointValueCents: v.pointValue, minRedeem: v.minRedeem });
     await saveSetting("booking", { enabled: v.bookingEnabled, leadMinutes: v.leadMinutes, daysAhead: v.daysAhead, needsConfirmation: v.needsConfirmation, masters: v.mastersBooking });
     await audit(db, me.id, "settings.update", "settings", "rules", { methods, ...v });
+    revalidatePath("/", "layout");
+  }, "admin");
+}
+
+/** A date the salon works although the week says closed (or with other hours). Past dates drop off the list by themselves. */
+export async function addOpenDay(_: Result, fd: FormData): Promise<Result> {
+  return run(async (me) => {
+    const v = z.object({ day: z.string(), open: hhmmToMin, close: hhmmToMin }).parse(fields(fd));
+    const today = salonDay();
+    if (!isDay(v.day)) refuse("Check the fields.");
+    if (v.day < today) refuse("This day is already past.");
+    if (v.close <= v.open) refuse("Closing time must be after opening time.");
+    const { openDays } = await getSettings();
+    const next = [...openDays.filter((o) => o.day >= today && o.day !== v.day), v].sort((a, b) => a.day.localeCompare(b.day));
+    if (next.length > 60) refuse("Too many exceptional days: remove some first.");
+    await saveSetting("openDays", next);
+    await audit(db, me.id, "settings.update", "settings", "openDays", v);
+    revalidatePath("/", "layout");
+  }, "admin");
+}
+export async function removeOpenDay(_: Result, fd: FormData): Promise<Result> {
+  return run(async (me) => {
+    const day = z.string().parse(fd.get("day"));
+    const { openDays } = await getSettings();
+    await saveSetting("openDays", openDays.filter((o) => o.day !== day));
+    await audit(db, me.id, "settings.update", "settings", "openDays", { removed: day });
     revalidatePath("/", "layout");
   }, "admin");
 }

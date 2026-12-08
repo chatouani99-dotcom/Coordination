@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { services, staff } from "@/db/schema";
 import { addDays, salonDay } from "@/lib/format";
 import { getSettings } from "@/lib/settings";
-import { weekdayOf } from "@/lib/availability";
+import { hoursOn } from "@/lib/availability";
 import { waLink } from "@/lib/whatsapp";
 import { BookingFlow } from "./flow";
 
@@ -18,7 +18,7 @@ export default async function Reserver() {
     .from(services).where(eq(services.active, true)).orderBy(asc(services.sort)) : [];
   const masters = s.booking.enabled ? await db.select({ id: staff.id, name: staff.name }).from(staff).where(and(eq(staff.role, "master"), eq(staff.active, true))).orderBy(asc(staff.createdAt), asc(staff.name)) : [];
   const today = salonDay();
-  const days = Array.from({ length: s.booking.daysAhead + 1 }, (_, i) => addDays(today, i)).filter((d) => !s.hours[weekdayOf(d)].closed);
+  const days = Array.from({ length: s.booking.daysAhead + 1 }, (_, i) => addDays(today, i)).filter((d) => !hoursOn(d, s.hours, s.openDays).closed);
   return (
     <main className="mx-auto max-w-xl px-4 pt-8 pb-16">
       <header className="mb-6 text-center">
