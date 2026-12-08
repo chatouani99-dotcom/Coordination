@@ -34,7 +34,7 @@ export async function GET(req: Request) {
       .where(and(eq(users.email, email), eq(organizations.type, "chattal"), eq(users.access, "manager"))).limit(1);
     if (admin && !admin.hasPassword) adminLink = await issueAuthToken(admin.id, "invite");
   }
-  return Response.json({ migrations, seeded: seed.created, sites: seed.sites, patches, adminLink, checks: await selfCheck() });
+  return Response.json({ migrations, seeded: seed.created, sites: seed.sites, patches, adminLink, checks: await selfCheck(), overview: await overview() });
 }
 
 /** Vérifie ce qui dépend du serveur : écriture dans le dossier des fichiers, génération de PDF, configuration des e-mails. */
@@ -56,4 +56,25 @@ async function selfCheck() {
     });
   } catch (e) { console.error("Génération PDF impossible", e); }
   return out;
+}
+
+/** État des données, en lecture seule : avancement de chaque site et dernière saisie. Sert à vérifier qu'un déploiement n'a rien altéré. */
+async function overview() {
+  const { lots, progressUpdates, projects, tasks } = await import("@/db/schema");
+  const { projectStats } = await import("@/lib/progress");
+  const { desc } = await import("drizzle-orm");
+  const [ps, ls, tk, [lastUpdate]] = await Promise.all([
+    db.select().from(projects), db.select().from(lots), db.select().from(tasks),
+    db.select({ at: progressUpdates.submittedAt }).from(progressUpdates).orderBy(desc(progressUpdates.submittedAt)).limit(1),
+  ]);
+  return {
+    lastProgressEntry: lastUpdate?.at ?? null,
+    sites: ps.map((p) => {
+      const mine = tk.filter((t) => t.projectId === p.id);
+      return {
+        code: p.code, verified: Math.round(projectStats(ls.filter((l) => l.projectId === p.id), mine).verified),
+        tasks: mine.length, dated: mine.filter((t) => t.startDate).length, opening: p.targetOpeningDate ?? p.openingDate,
+      };
+    }),
+  };
 }
