@@ -15,6 +15,7 @@ import { hashPassword, newId, verifyPassword } from "@/lib/crypto";
 import * as P from "@/lib/policy";
 import { createProjectFromTemplate, scheduleUndatedTasks } from "@/lib/projects";
 import { today } from "@/lib/progress";
+import { addDays } from "@/lib/templates";
 import { LOCALES, LOCALE_COOKIE } from "@/i18n/request";
 import { allow, audit, data, optDate, optStr, pct, str } from "@/lib/action-utils";
 
@@ -145,6 +146,41 @@ export async function reviewDeclaration(fd: FormData) {
     }).where(eq(progressUpdates.id, u.id));
   });
   revalidatePath(`/sites/${u.projectId}`, "layout");
+}
+
+/** Planning : modifie les dates d'une tâche sans toucher au reste. */
+export async function saveTaskDates(fd: FormData) {
+  const user = await requireUser();
+  const v = z.object({ taskId: z.string().uuid(), startDate: optDate, endDate: optDate, back: optStr(200) }).parse(data(fd));
+  const [t] = await db.select().from(tasks).where(eq(tasks.id, v.taskId)).limit(1);
+  const loaded = t && (await loadProject(user, t.projectId));
+  allow(!!loaded && P.canEditWorks(user, loaded.ctx));
+  const back = `/sites/${t.projectId}/planning${v.back?.startsWith("?") ? v.back : ""}`;
+  // Une tâche est soit planifiée (deux dates, dans l'ordre), soit sans dates.
+  if (!!v.startDate !== !!v.endDate || (v.startDate && v.endDate && v.endDate < v.startDate)) redirect(`${back}${back.includes("?") ? "&" : "?"}erreur=dates`);
+  await db.update(tasks).set({ startDate: v.startDate, endDate: v.endDate, updatedAt: new Date() }).where(eq(tasks.id, t.id));
+  await audit(user.userId, t.projectId, "task", t.id, "dates", { from: [t.startDate, t.endDate], to: [v.startDate, v.endDate] });
+  revalidatePath(`/sites/${t.projectId}`, "layout");
+  redirect(back);
+}
+
+/** Planning : décale d'un nombre de jours toutes les tâches non terminées d'un lot (un lot qui glisse, ou qui rattrape). */
+export async function shiftLot(fd: FormData) {
+  const user = await requireUser();
+  const v = z.object({ lotId: z.string().uuid(), days: z.coerce.number().int().min(-60).max(60), back: optStr(200) }).parse(data(fd));
+  const [lot] = await db.select().from(lots).where(eq(lots.id, v.lotId)).limit(1);
+  const loaded = lot && (await loadProject(user, lot.projectId));
+  allow(!!loaded && P.canEditWorks(user, loaded.ctx));
+  const mine = await db.select().from(tasks).where(eq(tasks.lotId, lot.id));
+  const moved = mine.filter((t) => t.startDate && t.endDate && t.verified < 100);
+  if (v.days !== 0) {
+    await db.transaction(async (tx) => {
+      for (const t of moved) await tx.update(tasks).set({ startDate: addDays(t.startDate!, v.days), endDate: addDays(t.endDate!, v.days), updatedAt: new Date() }).where(eq(tasks.id, t.id));
+    });
+    await audit(user.userId, lot.projectId, "lot", lot.id, "shift", { days: v.days, tasks: moved.length });
+  }
+  revalidatePath(`/sites/${lot.projectId}`, "layout");
+  redirect(`/sites/${lot.projectId}/planning${v.back?.startsWith("?") ? v.back : ""}`);
 }
 
 export async function saveTask(fd: FormData) {

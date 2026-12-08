@@ -579,6 +579,36 @@ const M6 = {
 };
 for (const [ns, keys] of Object.entries(M6)) M[ns] = { ...(M[ns] ?? {}), ...keys };
 
+// Planning : liste téléphone, filtres, modification des dates.
+const M7 = {
+  planning: {
+    start: ["Début", "Start", "البداية"],
+    end: ["Fin", "End", "النهاية"],
+    badDates: ["Renseignez les deux dates, la fin après le début.", "Enter both dates, with the end after the start.", "أدخل التاريخين، والنهاية بعد البداية."],
+    siteStart: ["Démarrage", "Start", "البداية"],
+    siteDates: ["Modifier les dates du site", "Edit site dates", "تعديل تواريخ الموقع"],
+    todayIs: ["Aujourd'hui : {date}", "Today: {date}", "اليوم: {date}"],
+    view_toutes: ["Toutes", "All", "الكل"],
+    view_encours: ["En cours", "In progress", "جارية"],
+    view_retard: ["Hors délai", "Overdue", "متأخرة"],
+    view_avenir: ["À venir", "Upcoming", "قادمة"],
+    view_terminees: ["Terminées", "Finished", "منتهية"],
+    emptyView: ["Aucune tâche dans cette vue.", "No tasks in this view.", "لا توجد مهام في هذا العرض."],
+    nDays: ["{n} j", "{n} d", "{n} يوم"],
+    lateBy: ["dépassée de {n} j", "{n} d overdue", "تأخر {n} يوم"],
+    behind: ["En retard sur le prévu", "Behind plan", "متأخرة عن المتوقع"],
+    startsIn: ["dans {n} j", "in {n} d", "بعد {n} يوم"],
+    openInWorks: ["Avancement et détails dans Travaux", "Progress and details in Works", "التقدم والتفاصيل في الأشغال"],
+    shift: ["Tâches non terminées :", "Unfinished tasks:", "المهام غير المنتهية:"],
+    shiftLot: ["Décaler ce lot", "Shift this lot", "إزاحة هذه الحصة"],
+    undatedTitle: ["Tâches sans dates ({n})", "Tasks without dates ({n})", "مهام بدون تواريخ ({n})"],
+    schedule: ["Planifier", "Schedule", "برمجة"],
+    howTo: ["Pour modifier le planning : touchez une tâche pour changer ses dates ; « Décaler ce lot » déplace toutes ses tâches non terminées ; l'ouverture et le démarrage se règlent dans « Modifier les dates du site » ; une nouvelle tâche s'ajoute dans Travaux.", "To edit the schedule: tap a task to change its dates; “Shift this lot” moves all its unfinished tasks; opening and start are set under “Edit site dates”; add a new task in Works.", "لتعديل الجدول: المس مهمة لتغيير تواريخها؛ «إزاحة هذه الحصة» تنقل كل مهامها غير المنتهية؛ الافتتاح والبداية يحددان في «تعديل تواريخ الموقع»؛ المهمة الجديدة تضاف في الأشغال."],
+    emptyText: ["Aucune tâche sur ce site pour le moment. Ajoutez-en dans Travaux.", "No tasks on this site yet. Add some in Works.", "لا توجد مهام في هذا الموقع بعد. أضفها في الأشغال."],
+  },
+};
+for (const [ns, keys] of Object.entries(M7)) M[ns] = { ...(M[ns] ?? {}), ...keys };
+
 ["fr", "en", "ar"].forEach((locale, i) => {
   const out = Object.fromEntries(Object.entries(M).map(([ns, keys]) => [ns, Object.fromEntries(Object.entries(keys).map(([k, v]) => [k, v[i]]))]));
   writeFileSync(new URL(`../messages/${locale}.json`, import.meta.url), JSON.stringify(out, null, 2) + "\n");
