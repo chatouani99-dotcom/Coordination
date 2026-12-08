@@ -65,8 +65,9 @@ Fait :
 - page de site sans onglets : bandeau de synthèse, points à traiter, une tuile par rubrique, puis le détail par lot, par dossier et par réserve ;
 - liste complète des travaux par lot, en tableau (Travaux, Début, Fin, Prévu, Validé, Déclaré) ;
 - logo CHATTAL (en blanc sur le bandeau rouge, en couleur sur les PDF et la page de connexion).
+- finances par site (pilotage uniquement) : bons de commande, avenants, décomptes avec leurs étapes, compte prorata, alertes ;
 
-À faire : configuration de l'envoi d'e-mails, archivage des sites clôturés.
+À faire : configuration de l'envoi d'e-mails, finances au détail (lignes de métré), exports, archivage des sites clôturés.
 
 ## Mise en ligne
 

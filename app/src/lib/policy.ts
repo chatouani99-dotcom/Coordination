@@ -132,3 +132,11 @@ export const canManageMeetings = isStaff;
 export const canSeeJournal = canSeeProject;
 export const canEditJournal = isStaff;
 export const canManageTeam = isStaff;
+
+// ---------------------------------------------------------------- Finances
+/**
+ * Bons de commande, avenants, décomptes, prorata : équipe de pilotage uniquement (CHATTAL et chefs de projet du client).
+ * Entreprises, BET, architecte et autres personnes du client n'y ont aucun accès, pas même en lecture.
+ */
+export const canSeeFinances = isStaff;
+export const canEditFinances = isStaff;

@@ -102,5 +102,31 @@ export const MIGRATIONS: { tag: string; statements: string[] }[] = [
       "ALTER TABLE `tasks` ADD `responsible` varchar(160);",
       "ALTER TABLE `tasks` ADD `priority` enum('normale','haute','critique') DEFAULT 'normale' NOT NULL;"
     ]
+  },
+  {
+    "tag": "0002_finances",
+    "statements": [
+      "CREATE TABLE `amendments` (\n\t`id` varchar(36) NOT NULL,\n\t`po_id` varchar(36) NOT NULL,\n\t`project_id` varchar(36) NOT NULL,\n\t`number` varchar(60),\n\t`amendment_date` date,\n\t`object` varchar(255) NOT NULL,\n\t`amount_ht` decimal(14,2) NOT NULL,\n\t`status` enum('propose','valide','signe') NOT NULL DEFAULT 'propose',\n\t`created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,\n\tCONSTRAINT `amendments_id` PRIMARY KEY(`id`)\n);",
+      "CREATE TABLE `prorata_expenses` (\n\t`id` varchar(36) NOT NULL,\n\t`project_id` varchar(36) NOT NULL,\n\t`label` varchar(200) NOT NULL,\n\t`expense_date` date,\n\t`amount_ht` decimal(14,2) NOT NULL,\n\t`created_by` varchar(36) NOT NULL,\n\t`created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,\n\tCONSTRAINT `prorata_expenses_id` PRIMARY KEY(`id`)\n);",
+      "CREATE TABLE `purchase_orders` (\n\t`id` varchar(36) NOT NULL,\n\t`project_id` varchar(36) NOT NULL,\n\t`org_id` varchar(36) NOT NULL,\n\t`lot_id` varchar(36),\n\t`number` varchar(60),\n\t`order_date` date,\n\t`object` varchar(255),\n\t`amount_ht` decimal(14,2) NOT NULL DEFAULT 0,\n\t`vat_rate` decimal(5,2) NOT NULL DEFAULT 20,\n\t`retention_pct` decimal(5,2) NOT NULL DEFAULT 10,\n\t`prorate_pct` decimal(5,2) NOT NULL DEFAULT 0,\n\t`status` enum('preparation','emis','signe') NOT NULL DEFAULT 'emis',\n\t`notes` text,\n\t`created_by` varchar(36) NOT NULL,\n\t`created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,\n\tCONSTRAINT `purchase_orders_id` PRIMARY KEY(`id`)\n);",
+      "CREATE TABLE `statements` (\n\t`id` varchar(36) NOT NULL,\n\t`po_id` varchar(36) NOT NULL,\n\t`project_id` varchar(36) NOT NULL,\n\t`number` int NOT NULL,\n\t`statement_date` date NOT NULL,\n\t`cumulative_ht` decimal(14,2) NOT NULL,\n\t`retention_ht` decimal(14,2) NOT NULL DEFAULT 0,\n\t`prorata_ht` decimal(14,2) NOT NULL DEFAULT 0,\n\t`advance_ht` decimal(14,2) NOT NULL DEFAULT 0,\n\t`penalties_ht` decimal(14,2) NOT NULL DEFAULT 0,\n\t`is_final` boolean NOT NULL DEFAULT false,\n\t`status` enum('recu','verifie','valide','facture','paye') NOT NULL DEFAULT 'recu',\n\t`verified_on` date,\n\t`validated_on` date,\n\t`invoiced_on` date,\n\t`paid_on` date,\n\t`status_by` varchar(36),\n\t`note` text,\n\t`created_by` varchar(36) NOT NULL,\n\t`created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,\n\tCONSTRAINT `statements_id` PRIMARY KEY(`id`)\n);",
+      "ALTER TABLE `amendments` ADD CONSTRAINT `amendments_po_id_purchase_orders_id_fk` FOREIGN KEY (`po_id`) REFERENCES `purchase_orders`(`id`) ON DELETE cascade ON UPDATE no action;",
+      "ALTER TABLE `amendments` ADD CONSTRAINT `amendments_project_id_projects_id_fk` FOREIGN KEY (`project_id`) REFERENCES `projects`(`id`) ON DELETE cascade ON UPDATE no action;",
+      "ALTER TABLE `prorata_expenses` ADD CONSTRAINT `prorata_expenses_project_id_projects_id_fk` FOREIGN KEY (`project_id`) REFERENCES `projects`(`id`) ON DELETE cascade ON UPDATE no action;",
+      "ALTER TABLE `prorata_expenses` ADD CONSTRAINT `prorata_expenses_created_by_users_id_fk` FOREIGN KEY (`created_by`) REFERENCES `users`(`id`) ON DELETE no action ON UPDATE no action;",
+      "ALTER TABLE `purchase_orders` ADD CONSTRAINT `purchase_orders_project_id_projects_id_fk` FOREIGN KEY (`project_id`) REFERENCES `projects`(`id`) ON DELETE cascade ON UPDATE no action;",
+      "ALTER TABLE `purchase_orders` ADD CONSTRAINT `purchase_orders_org_id_organizations_id_fk` FOREIGN KEY (`org_id`) REFERENCES `organizations`(`id`) ON DELETE no action ON UPDATE no action;",
+      "ALTER TABLE `purchase_orders` ADD CONSTRAINT `purchase_orders_lot_id_lots_id_fk` FOREIGN KEY (`lot_id`) REFERENCES `lots`(`id`) ON DELETE set null ON UPDATE no action;",
+      "ALTER TABLE `purchase_orders` ADD CONSTRAINT `purchase_orders_created_by_users_id_fk` FOREIGN KEY (`created_by`) REFERENCES `users`(`id`) ON DELETE no action ON UPDATE no action;",
+      "ALTER TABLE `statements` ADD CONSTRAINT `statements_po_id_purchase_orders_id_fk` FOREIGN KEY (`po_id`) REFERENCES `purchase_orders`(`id`) ON DELETE cascade ON UPDATE no action;",
+      "ALTER TABLE `statements` ADD CONSTRAINT `statements_project_id_projects_id_fk` FOREIGN KEY (`project_id`) REFERENCES `projects`(`id`) ON DELETE cascade ON UPDATE no action;",
+      "ALTER TABLE `statements` ADD CONSTRAINT `statements_status_by_users_id_fk` FOREIGN KEY (`status_by`) REFERENCES `users`(`id`) ON DELETE no action ON UPDATE no action;",
+      "ALTER TABLE `statements` ADD CONSTRAINT `statements_created_by_users_id_fk` FOREIGN KEY (`created_by`) REFERENCES `users`(`id`) ON DELETE no action ON UPDATE no action;",
+      "CREATE INDEX `am_po` ON `amendments` (`po_id`);",
+      "CREATE INDEX `pe_project` ON `prorata_expenses` (`project_id`);",
+      "CREATE INDEX `po_project` ON `purchase_orders` (`project_id`);",
+      "CREATE INDEX `st_po` ON `statements` (`po_id`);",
+      "CREATE INDEX `st_project` ON `statements` (`project_id`);"
+    ]
   }
 ];

@@ -2,7 +2,9 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { requireUser } from "@/lib/auth";
 import { dashboard } from "@/lib/queries";
-import { isChattalManager } from "@/lib/policy";
+import { dh } from "@/lib/finance";
+import { financeTotals } from "@/lib/finance-queries";
+import { isChattalManager, isStaff } from "@/lib/policy";
 import { today } from "@/lib/progress";
 import { daysBetween } from "@/lib/templates";
 import { PhasePill, ProgressBar, STEP_DOT, fmtDate } from "@/components/ui";
@@ -22,6 +24,8 @@ export default async function Page() {
   const closed = rows.filter((r) => r.project.phase === "cloture");
   const blocked = rows.reduce((n, r) => n + r.dossiers.filter((d) => d.summary.blocked || d.summary.overdue).length, 0);
   const reserves = rows.reduce((n, r) => n + r.openReserves, 0);
+  // Finances : uniquement les sites que l'utilisateur pilote.
+  const fin = await financeTotals(rows.filter((r) => isStaff(user, r.ctx)).map((r) => r.project.id));
   const canCreate = isChattalManager(user) || (user.orgType === "client" && user.access === "manager");
 
   /** Les trois dossiers qui conditionnent l'ouverture, en pastilles : un coup d'œil suffit. */
@@ -103,6 +107,16 @@ export default async function Page() {
         <Kpi v={reserves} l={t("kpiReserves")} />
         <Kpi v={blocked} l={t("kpiBlocked")} alert />
       </div>
+      {fin.count > 0 && (
+        <div className="card mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 px-4 py-3 text-[13px]">
+          <b className="text-sm">{t("finTitle")}</b>
+          <span className="text-muted">{t("finContract")} <b className="num text-ink">{dh(fin.contract, false)}</b></span>
+          <span className="text-muted">{t("finBilled")} <b className="num text-ink">{dh(fin.billed, false)}</b></span>
+          <span className="text-muted">{t("finPaid")} <b className="num text-ok">{dh(fin.paid, false)}</b></span>
+          {fin.toPay > 0 && <span className="text-muted">{t("finToPay")} <b className="num text-brand">{dh(fin.toPay, false)}</b></span>}
+          <span className="text-muted">{t("finUnit")}</span>
+        </div>
+      )}
       {rows.length === 0 && <div className="mt-8 rounded-2xl border border-dashed border-line p-8 text-center text-muted">{t("empty")}</div>}
       {active.length > 0 && (
         <section className="mt-7">

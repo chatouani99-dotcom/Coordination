@@ -295,6 +295,82 @@ export const dailyLogCompanies = mysqlTable("daily_log_companies", {
   work: text("work"),
 }, (t) => [primaryKey({ columns: [t.logId, t.orgId] })]);
 
+// ---------------------------------------------------------------- Finances (pilotage uniquement)
+export const PO_STATUS = ["preparation", "emis", "signe"] as const;
+export const AMENDMENT_STATUS = ["propose", "valide", "signe"] as const;
+export const STATEMENT_STATUS = ["recu", "verifie", "valide", "facture", "paye"] as const;
+export type StatementStatus = (typeof STATEMENT_STATUS)[number];
+const money = (name: string) => decimal(name, { precision: 14, scale: 2, mode: "number" });
+
+/** Bon de commande d'un intervenant sur un site. Montants hors taxes. */
+export const purchaseOrders = mysqlTable("purchase_orders", {
+  id: id().primaryKey(),
+  projectId: id("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  orgId: id("org_id").notNull().references(() => organizations.id),
+  lotId: id("lot_id").references(() => lots.id, { onDelete: "set null" }),
+  number: varchar("number", { length: 60 }),
+  orderDate: date("order_date", { mode: "string" }),
+  object: varchar("object", { length: 255 }),
+  amountHt: money("amount_ht").notNull().default(0),
+  vatRate: decimal("vat_rate", { precision: 5, scale: 2, mode: "number" }).notNull().default(20),
+  // Taux appliqués par défaut à chaque décompte ; chaque décompte reste modifiable.
+  retentionPct: decimal("retention_pct", { precision: 5, scale: 2, mode: "number" }).notNull().default(10),
+  proratePct: decimal("prorate_pct", { precision: 5, scale: 2, mode: "number" }).notNull().default(0),
+  status: mysqlEnum("status", PO_STATUS).notNull().default("emis"),
+  notes: text("notes"),
+  createdBy: id("created_by").notNull().references(() => users.id),
+  createdAt: now(),
+}, (t) => [index("po_project").on(t.projectId)]);
+
+/** Avenant : plus-value ou moins-value sur un bon de commande. Ne compte dans le marché qu'une fois validé ou signé. */
+export const amendments = mysqlTable("amendments", {
+  id: id().primaryKey(),
+  poId: id("po_id").notNull().references(() => purchaseOrders.id, { onDelete: "cascade" }),
+  projectId: id("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  number: varchar("number", { length: 60 }),
+  amendmentDate: date("amendment_date", { mode: "string" }),
+  object: varchar("object", { length: 255 }).notNull(),
+  amountHt: money("amount_ht").notNull(), // négatif pour une moins-value
+  status: mysqlEnum("status", AMENDMENT_STATUS).notNull().default("propose"),
+  createdAt: now(),
+}, (t) => [index("am_po").on(t.poId)]);
+
+/** Décompte (situation de travaux). Le cumul est celui des travaux depuis l'origine ; les retenues sont celles de ce décompte. */
+export const statements = mysqlTable("statements", {
+  id: id().primaryKey(),
+  poId: id("po_id").notNull().references(() => purchaseOrders.id, { onDelete: "cascade" }),
+  projectId: id("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  number: int("number").notNull(),
+  statementDate: date("statement_date", { mode: "string" }).notNull(),
+  cumulativeHt: money("cumulative_ht").notNull(),
+  retentionHt: money("retention_ht").notNull().default(0),
+  prorataHt: money("prorata_ht").notNull().default(0),
+  advanceHt: money("advance_ht").notNull().default(0),
+  penaltiesHt: money("penalties_ht").notNull().default(0),
+  isFinal: boolean("is_final").notNull().default(false),
+  status: mysqlEnum("status", STATEMENT_STATUS).notNull().default("recu"),
+  // Date de passage de chaque étape et dernier auteur d'un changement d'étape.
+  verifiedOn: date("verified_on", { mode: "string" }),
+  validatedOn: date("validated_on", { mode: "string" }),
+  invoicedOn: date("invoiced_on", { mode: "string" }),
+  paidOn: date("paid_on", { mode: "string" }),
+  statusBy: id("status_by").references(() => users.id),
+  note: text("note"),
+  createdBy: id("created_by").notNull().references(() => users.id),
+  createdAt: now(),
+}, (t) => [index("st_po").on(t.poId), index("st_project").on(t.projectId)]);
+
+/** Dépense commune du chantier (eau, électricité, gardiennage, nettoyage…), répartie au prorata des marchés. */
+export const prorataExpenses = mysqlTable("prorata_expenses", {
+  id: id().primaryKey(),
+  projectId: id("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  label: varchar("label", { length: 200 }).notNull(),
+  expenseDate: date("expense_date", { mode: "string" }),
+  amountHt: money("amount_ht").notNull(),
+  createdBy: id("created_by").notNull().references(() => users.id),
+  createdAt: now(),
+}, (t) => [index("pe_project").on(t.projectId)]);
+
 // ---------------------------------------------------------------- Traçabilité et e-mails
 export const auditEvents = mysqlTable("audit_events", {
   id: bigint("id", { mode: "number" }).autoincrement().primaryKey(),

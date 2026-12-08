@@ -116,6 +116,14 @@ Rapport d'avancement (environ 3 par semaine), toujours en français : un PDF de 
 ### 4.8 Alertes par e-mail
 Rappels de réunion ; nouvel indice de plan ; réserve créée ou en retard (à l'entreprise) ; étape de dossier dont l'échéance est dépassée (à CHATTAL) ; résumé hebdomadaire par site pour Label'Vie.
 
+### 4.9 Finances (pilotage uniquement)
+Visible de CHATTAL et des chefs de projet du client ; aucun accès pour les entreprises, BET, architecte et autres personnes du client.
+- **Bon de commande** par intervenant et par site : numéro, date, lot, montant HT, TVA, taux de retenue de garantie et de prorata, pièces jointes.
+- **Avenants** : plus-value ou moins-value ; ne comptent dans le marché qu'une fois validés ou signés.
+- **Décomptes** : saisis en cumul ; le montant de la période, les retenues et le net à payer se calculent. Étapes datées : reçu → vérifié CHATTAL → validé client → facturé → payé.
+- **Compte prorata** : dépenses communes réparties selon le poids de chaque marché, avec le solde par intervenant.
+- **Alertes** : intervenant décompté en avance sur ses travaux validés (écart de plus de 10 points), décompte en attente depuis plus de 15 jours, entreprise sans bon de commande.
+
 ## 5. Interface
 - Français, arabe (affichage de droite à gauche) et anglais ; chaque utilisateur choisit sa langue. Les textes saisis ne sont pas traduits.
 - Une seule application, avec une mise en page pensée pour le téléphone (usage sur site, une main) et une autre pour l'ordinateur ; installable sur l'écran d'accueil du téléphone.

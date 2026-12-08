@@ -132,6 +132,22 @@ describe("documents", () => {
   });
 });
 
+describe("finances", () => {
+  it("réservées au pilotage : CHATTAL et chefs de projet du client", () => {
+    expect(P.canSeeFinances(yahia, site(null))).toBe(true);
+    expect(P.canSeeFinances(suiviSite, site("chattal"))).toBe(true);
+    expect(P.canSeeFinances(chefProjet, site(null))).toBe(true);
+  });
+  it("fermées à tous les autres, même inscrits sur le site", () => {
+    expect(P.canSeeFinances(elec, site("entreprise"))).toBe(false);
+    expect(P.canSeeFinances(betElec, site("bet"))).toBe(false);
+    expect(P.canSeeFinances(archi, site("architecte"))).toBe(false);
+    expect(P.canSeeFinances(said, site("client"))).toBe(false);
+    expect(P.canSeeFinances(suiviSite, site(null))).toBe(false);
+    expect(P.canSeeFinances(chefProjet, site(null, OTHER_CLIENT))).toBe(false);
+  });
+});
+
 describe("annuaire", () => {
   it("CHATTAL et les chefs de projet créent sociétés et utilisateurs ; les autres non", () => {
     expect(P.canManageDirectory(suiviSite)).toBe(true);

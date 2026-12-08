@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+import { contractValue, dh, nextStatus, poSummary, prorataShares, statementLines, suggestedDeductions, ttc, type Amendment, type Po, type Statement } from "./finance";
+
+const po: Po = { id: "po1", orgId: "ems", amountHt: 400000, vatRate: 20, retentionPct: 10, proratePct: 1.5 };
+const am = (amountHt: number, status: Amendment["status"]): Amendment => ({ poId: "po1", amountHt, status });
+const st = (number: number, cumulativeHt: number, status: Statement["status"], d: Partial<Statement> = {}): Statement =>
+  ({ id: `s${number}`, poId: "po1", number, cumulativeHt, retentionHt: 0, prorataHt: 0, advanceHt: 0, penaltiesHt: 0, status, ...d });
+
+describe("marché", () => {
+  it("un avenant ne compte qu'une fois validé ou signé", () => {
+    const c = contractValue(po, [am(30000, "signe"), am(-10000, "valide"), am(50000, "propose")]);
+    expect(c.current).toBe(420000);
+    expect(c.proposed).toBe(50000);
+  });
+});
+
+describe("décomptes", () => {
+  it("le montant d'un décompte est le cumul moins le cumul précédent", () => {
+    const lines = statementLines([st(2, 250000, "recu"), st(1, 100000, "paye")]);
+    expect(lines.map((l) => l.period)).toEqual([100000, 150000]);
+  });
+  it("net à payer = période − retenue de garantie − prorata − avance − pénalités", () => {
+    const [l] = statementLines([st(1, 100000, "recu", { retentionHt: 10000, prorataHt: 1500, advanceHt: 5000, penaltiesHt: 500 })]);
+    expect(l.net).toBe(83000);
+  });
+  it("propose les retenues d'après les taux du bon de commande", () => {
+    expect(suggestedDeductions(po, 150000)).toEqual({ retentionHt: 15000, prorataHt: 2250 });
+    expect(suggestedDeductions(po, -20000)).toEqual({ retentionHt: 0, prorataHt: 0 });
+  });
+  it("les étapes se suivent : reçu → vérifié → validé → facturé → payé", () => {
+    expect(nextStatus("recu")).toBe("verifie");
+    expect(nextStatus("valide")).toBe("facture");
+    expect(nextStatus("paye")).toBe(null);
+  });
+});
+
+describe("situation d'un bon de commande", () => {
+  const s = poSummary(po, [am(20000, "signe")], [
+    st(1, 100000, "paye", { retentionHt: 10000 }), st(2, 250000, "valide", { retentionHt: 15000 }), st(3, 300000, "recu", { retentionHt: 5000 }),
+  ]);
+  it("décompté = dernier cumul, rapporté au marché actuel", () => {
+    expect(s.billed).toBe(300000);
+    expect(Math.round(s.billedPct)).toBe(71);
+    expect(s.remaining).toBe(120000);
+  });
+  it("distingue payé, validé à payer et en attente de validation", () => {
+    expect(s.paid).toBe(90000);
+    expect(s.toPay).toBe(135000);
+    expect(s.pending).toBe(45000);
+    expect(s.retention).toBe(30000);
+  });
+});
+
+describe("compte prorata", () => {
+  it("répartit les dépenses communes selon le poids de chaque marché", () => {
+    const shares = prorataShares([{ id: "a", current: 300000, deducted: 2000 }, { id: "b", current: 100000, deducted: 0 }], 10000);
+    expect(shares.map((x) => x.share)).toEqual([7500, 2500]);
+    expect(shares[0].balance).toBe(5500);
+  });
+  it("sans marché, rien à répartir", () => {
+    expect(prorataShares([{ id: "a", current: 0, deducted: 0 }], 5000)[0].share).toBe(0);
+  });
+});
+
+describe("affichage", () => {
+  it("formate les montants à la française et calcule le TTC", () => {
+    expect(dh(1234567.5)).toBe("1 234 567,50");
+    expect(ttc(100000, 20)).toBe(120000);
+  });
+});

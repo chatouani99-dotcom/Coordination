@@ -23,6 +23,7 @@ export default async function SiteLayout({ children, params }: { children: React
     { key: "meetings", href: `${base}/reunions`, label: t("tabMeetings"), prefix: true },
     { key: "journal", href: `${base}/journal`, label: t("tabJournal") },
     { key: "reports", href: `${base}/rapports`, label: t("tabReports") },
+    { key: "finances", href: `${base}/finances`, label: t("tabFinances") },
     { key: "team", href: `${base}/equipe`, label: t("tabTeam") },
   ];
   return (

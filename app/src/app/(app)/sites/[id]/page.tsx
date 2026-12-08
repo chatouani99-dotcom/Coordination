@@ -7,6 +7,8 @@ import {
   dailyLogs, documents, dossierSteps, dossiers, lots, meetingActions, meetings, organizations, progressUpdates, projectMembers, reserves, tasks,
 } from "@/db/schema";
 import { requireUser, loadProject } from "@/lib/auth";
+import { dh } from "@/lib/finance";
+import { siteFinance } from "@/lib/finance-queries";
 import { canSeeDossier, isStaff } from "@/lib/policy";
 import { projectStats, today } from "@/lib/progress";
 import { daysBetween } from "@/lib/templates";
@@ -52,6 +54,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const toCheck = openRes.filter((r) => r.status === "a_verifier").length;
   const pending = Number(pend.n), nRes = openRes.length, nActs = Number(acts.n);
   const base = `/sites/${id}`;
+  const fin = staff ? await siteFinance(id) : null;
 
   // Ce qui demande une action maintenant, du plus bloquant au moins urgent.
   const todo: { href: string; text: string; tone: string }[] = [
@@ -73,6 +76,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     { href: `${base}/journal`, icon: "journal", label: t("tabJournal"), value: last ? fmtDate(last.d, true) : "—", sub: last ? t("lastVisit") : undefined },
     { href: `${base}/rapports`, icon: "reports", label: t("tabReports"), value: "PDF", sub: "WhatsApp" },
     { href: `${base}/equipe`, icon: "team", label: t("tabTeam"), value: String(Number(team.n)) },
+    // Rubrique réservée au pilotage : la tuile n'existe pas pour les autres profils.
+    ...(fin ? [{ href: `${base}/finances`, icon: "finances", label: t("tabFinances"), value: fin.contract ? pct(fin.billedPct) : "—", sub: fin.toPay ? t("finToPay", { amount: dh(fin.toPay, false) }) : fin.contract ? t("finBilled") : t("finEmpty"), tone: fin.ahead ? "text-crit" : "" }] : []),
   ];
 
   return (
