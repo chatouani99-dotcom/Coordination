@@ -1,11 +1,13 @@
 import { notFound } from "next/navigation";
 import { asc, eq } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
-import { deleteAmendment, deleteExpense, deletePo, deleteStatement, moveStatement, saveAmendment, saveExpense, savePo, saveStatement } from "@/app/actions-finance";
+import {
+  deleteAmendment, deleteExpense, deletePo, deleteStatement, importLines, moveStatement, saveAmendment, saveExpense, saveLines, savePo, saveRetention, saveStatement,
+} from "@/app/actions-finance";
 import { db } from "@/db";
-import { AMENDMENT_STATUS, PO_STATUS, amendments, lots, organizations, prorataExpenses, purchaseOrders, statements, tasks, users, type StatementStatus } from "@/db/schema";
+import { AMENDMENT_STATUS, PO_STATUS, amendments, lots, organizations, poLines, prorataExpenses, purchaseOrders, statementLines, statements, tasks, users, type StatementStatus } from "@/db/schema";
 import { requireUser, loadProject } from "@/lib/auth";
-import { atLeast, dh, nextStatus, poSummary, prevStatus, prorataShares, round2, ttc } from "@/lib/finance";
+import { atLeast, dh, lineAmount, nextStatus, poSummary, prevStatus, prorataShares, quantityDetail, round2, ttc } from "@/lib/finance";
 import { canSeeFinances } from "@/lib/policy";
 import { lotStats, today } from "@/lib/progress";
 import { daysBetween } from "@/lib/templates";
@@ -20,15 +22,15 @@ const ST_TONE: Record<StatementStatus, string> = {
 const WAIT_DAYS = 15;
 
 /** Finances d'un site : bons de commande, avenants, décomptes et compte prorata. Pilotage uniquement. */
-export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ erreur?: string }> }) {
+export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ erreur?: string; importe?: string; ignore?: string }> }) {
   const { id } = await params;
-  const { erreur } = await searchParams;
+  const { erreur, importe, ignore } = await searchParams;
   const user = await requireUser();
   const loaded = await loadProject(user, id);
   // Même réponse que pour une page inexistante : rien n'indique qu'une rubrique Finances existe.
   if (!loaded || !canSeeFinances(user, loaded.ctx)) notFound();
   const [t, tc] = await Promise.all([getTranslations("fin"), getTranslations("common")]);
-  const [pos, ams, sts, exps, orgs, ls, tk, people, poFiles, stFiles] = await Promise.all([
+  const [pos, ams, sts, exps, orgs, ls, tk, people, poFiles, stFiles, bord, qtys] = await Promise.all([
     db.select().from(purchaseOrders).where(eq(purchaseOrders.projectId, id)).orderBy(asc(purchaseOrders.createdAt)),
     db.select().from(amendments).where(eq(amendments.projectId, id)).orderBy(asc(amendments.createdAt)),
     db.select().from(statements).where(eq(statements.projectId, id)),
@@ -38,10 +40,15 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     db.select().from(tasks).where(eq(tasks.projectId, id)),
     db.select({ id: users.id, name: users.fullName }).from(users),
     attachmentsFor(id, "bc"), attachmentsFor(id, "decompte"),
+    db.select().from(poLines).where(eq(poLines.projectId, id)).orderBy(asc(poLines.sort)),
+    db.select({ q: statementLines }).from(statementLines).innerJoin(statements, eq(statements.id, statementLines.statementId)).where(eq(statements.projectId, id)),
   ]);
   const orgName = new Map(orgs.map((o) => [o.id, o.name])), lotName = new Map(ls.map((l) => [l.id, l.name])), who = new Map(people.map((p) => [p.id, p.name]));
   const companies = orgs.filter((o) => o.type !== "chattal" && o.type !== "client");
   const on = today();
+  /** Quantités cumulées d'un décompte, par ligne du bordereau. */
+  const qtyOf = (statementId?: string) => new Map(qtys.filter((x) => x.q.statementId === statementId).map((x) => [x.q.poLineId, x.q.cumulativeQty]));
+  const nq = (n: number) => String(Math.round(n * 1000) / 1000).replace(".", ",");
 
   const rows = pos.map((po) => {
     const s = poSummary(po, ams, sts);
@@ -96,7 +103,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       </div>
       <div><label className="label">{t("object")}</label><input className="field" name="object" defaultValue={po?.object ?? ""} /></div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="col-span-2"><label className="label">{t("amountHt")}</label><input className="field num" type="number" inputMode="decimal" step="0.01" min="0" name="amountHt" defaultValue={po?.amountHt ?? ""} required /></div>
+        <div className="col-span-2"><label className="label">{t("amountHt")}</label><input className="field num" type="number" inputMode="decimal" step="0.01" min="0" name="amountHt" defaultValue={po?.amountHt ?? ""} required readOnly={!!po && bord.some((l) => l.poId === po.id)} /></div>
         <div><label className="label">{t("vat")}</label><input className="field num" type="number" step="0.01" min="0" max="100" name="vatRate" defaultValue={po?.vatRate ?? 20} required /></div>
         <div><label className="label">{t("status")}</label><select className="field" name="status" defaultValue={po?.status ?? "emis"}>{PO_STATUS.map((x) => <option key={x} value={x}>{t(`po_${x}`)}</option>)}</select></div>
         <div className="col-span-2 sm:col-span-2"><label className="label">{t("retentionPct")}</label><input className="field num" type="number" step="0.01" min="0" max="100" name="retentionPct" defaultValue={po?.retentionPct ?? 10} required /></div>
@@ -106,26 +113,59 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       <div><label className="label">{t("files")}</label><input className="field" type="file" name="files" multiple /></div>
     </>
   );
-  const StatementFields = ({ st }: { st?: (typeof sts)[number] }) => (
-    <>
-      <div className="grid grid-cols-2 gap-3">
-        <div><label className="label">{t("date")}</label><input className="field" type="date" name="statementDate" defaultValue={st?.statementDate ?? on} required /></div>
-        <div><label className="label">{t("cumulative")}</label><input className="field num" type="number" inputMode="decimal" step="0.01" min="0" name="cumulativeHt" defaultValue={st?.cumulativeHt ?? ""} required /></div>
-        {(["retentionHt", "prorataHt", "advanceHt", "penaltiesHt"] as const).map((k) => (
-          <div key={k}><label className="label">{t(k)}</label>
-            <input className="field num" type="number" inputMode="decimal" step="0.01" min="0" name={k} defaultValue={st ? st[k] : ""} placeholder={!st && (k === "retentionHt" || k === "prorataHt") ? t("auto") : "0"} /></div>
-        ))}
-      </div>
-      <p className="text-[13px] text-muted">{t("cumulativeHint")}</p>
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="isFinal" defaultChecked={st?.isFinal} /> {t("isFinal")}</label>
-      <textarea className="field text-sm" rows={2} name="note" defaultValue={st?.note ?? ""} placeholder={t("note")} />
-      <div><label className="label">{t("files")}</label><input className="field" type="file" name="files" multiple /></div>
-    </>
-  );
+  const StatementFields = ({ poId, st }: { poId: string; st?: (typeof sts)[number] }) => {
+    const lines = bord.filter((l) => l.poId === poId);
+    const all = sts.filter((x) => x.poId === poId).sort((a, b) => a.number - b.number);
+    const last = all.at(-1);
+    // Quantités de départ : celles du décompte modifié, sinon celles du dernier décompte (on ne saisit que ce qui a bougé).
+    const prevSt = st ? all.filter((x) => x.number < st.number).at(-1) : last;
+    const prevQ = qtyOf(prevSt?.id), ownQ = qtyOf(st?.id);
+    const byQty = lines.length > 0 && (!st || ownQ.size > 0);
+    const deductions = (["retentionHt", "prorataHt", "advanceHt", "penaltiesHt"] as const).filter((k) => k !== "advanceHt" || (st?.advanceHt ?? 0) > 0);
+    return (
+      <>
+        <div className="grid grid-cols-2 gap-3">
+          <div className={byQty ? "col-span-2" : ""}><label className="label">{t("date")}</label><input className="field" type="date" name="statementDate" defaultValue={st?.statementDate ?? on} required /></div>
+          {!byQty && <div><label className="label">{t("cumulative")}</label><input className="field num" type="number" inputMode="decimal" step="0.01" min="0" name="cumulativeHt" defaultValue={st?.cumulativeHt ?? ""} required /></div>}
+        </div>
+        {byQty && (
+          <div>
+            <label className="label">{t("qtyCumulative")}</label>
+            <div className="divide-y divide-line rounded-xl border border-line bg-card">
+              {lines.map((l) => (
+                <label key={l.id} className="flex items-center gap-2 px-2.5 py-2">
+                  <span className="min-w-0 flex-1">
+                    <span className="line-clamp-2 text-[13px] leading-snug">{l.ref && <b className="me-1">{l.ref}</b>}{l.label}</span>
+                    <span className="num block text-xs text-muted">{t("qtyMarket", { qty: nq(l.qty), unit: l.unit ?? "" })} · {t("qtyPrev", { qty: nq(prevQ.get(l.id) ?? 0) })}</span>
+                  </span>
+                  <input className="field num w-24 flex-none text-end" type="text" inputMode="decimal" pattern="[0-9 ]*[.,]?[0-9]*" name={`q_${l.id}`} defaultValue={nq(ownQ.get(l.id) ?? prevQ.get(l.id) ?? 0)} aria-label={l.label} />
+                </label>
+              ))}
+            </div>
+            <p className="mt-1.5 text-[13px] text-muted">{t("qtyHint")}</p>
+          </div>
+        )}
+        <div className="grid grid-cols-2 gap-3">
+          {byQty && <div className="col-span-2"><label className="label">{t("offLines")}</label><input className="field num" type="number" inputMode="decimal" step="0.01" min="0" name="offLinesHt" defaultValue={st?.offLinesHt || ""} placeholder="0" /></div>}
+          {deductions.map((k) => (
+            <div key={k}><label className="label">{t(k)}</label>
+              <input className="field num" type="number" inputMode="decimal" step="0.01" min="0" name={k} defaultValue={st ? st[k] : ""} placeholder={!st && (k === "retentionHt" || k === "prorataHt") ? t("auto") : "0"} /></div>
+          ))}
+        </div>
+        {!byQty && <p className="text-[13px] text-muted">{t("cumulativeHint")}</p>}
+        {(!st || st.id === last?.id) && (
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="isFinal" defaultChecked={st?.isFinal} className="mt-1" /><span><b>{t("isFinal")}</b><span className="block text-[13px] text-muted">{t("isFinalHint")}</span></span></label>
+        )}
+        <textarea className="field text-sm" rows={2} name="note" defaultValue={st?.note ?? ""} placeholder={t("note")} />
+        <div><label className="label">{t("files")}</label><input className="field" type="file" name="files" multiple /></div>
+      </>
+    );
+  };
 
   return (
     <div className="space-y-4">
-      {erreur === "cumul" && <p role="alert" className="rounded-lg bg-crit-soft px-3 py-2 text-sm text-crit">{t("errCumul")}</p>}
+      {(erreur === "cumul" || erreur === "solde" || erreur === "final") && <p role="alert" className="rounded-lg bg-crit-soft px-3 py-2 text-sm text-crit">{t(erreur === "cumul" ? "errCumul" : erreur === "solde" ? "errSettled" : "errFinal")}</p>}
+      {importe != null && <p role="status" className="rounded-lg bg-ok-soft px-3 py-2 text-sm text-ok">{t("imported", { n: Number(importe) || 0, skipped: Number(ignore) || 0 })}</p>}
       <p className="flex items-center gap-2 text-[13px] text-muted"><span className="size-2 rounded-full bg-brand" />{t("private")}</p>
 
       {/* Synthèse du site */}
@@ -145,6 +185,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           {total.pending > 0 && <span>{t("kPending")} : {dh(total.pending, false)}</span>}
           <span>{t("htDh")}</span>
         </div>
+        {pos.length > 0 && <a href={`/sites/${id}/finances/situation.csv`} className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-brand"><Icon name="download" className="size-4" />{t("exportSite")}</a>}
       </section>
 
       {alerts.length > 0 && (
@@ -163,6 +204,9 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       {/* Un bloc par bon de commande */}
       {rows.map(({ po, s, physical, ahead }) => {
         const poAms = ams.filter((a) => a.poId === po.id);
+        const lines = bord.filter((l) => l.poId === po.id);
+        const lastQ = qtyOf(s.lines.at(-1)?.id);
+        const retained = round2(s.retentionHeld + s.retentionReleased);
         return (
           <section key={po.id} id={po.id} className="card scroll-mt-20 overflow-hidden">
             <details className="group/po">
@@ -171,6 +215,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                   <div className="min-w-0 flex-1">
                     <b className="block truncate text-[15px]">{orgName.get(po.orgId)}</b>
                     <span className="block truncate text-[13px] text-muted">{[po.number ? `${t("po")} ${po.number}` : t("po"), po.lotId ? lotName.get(po.lotId) : null, t(`po_${po.status}`)].filter(Boolean).join(" · ")}</span>
+                    {s.final && <span className="pill mt-1 bg-ok-soft text-ok">{t("settled")}</span>}
                   </div>
                   <div className="text-end"><Money v={s.contract.current} strong /><span className="block text-xs text-muted">{t("contractHt")}</span></div>
                   <Icon name="chevron" className="mt-1 size-4 text-muted transition group-open/po:rotate-90" />
@@ -194,8 +239,9 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                   <Line label={t("contractTtc", { vat: po.vatRate })} v={ttc(s.contract.current, po.vatRate)} />
                   {s.contract.proposed !== 0 && <Line label={t("amProposed")} v={s.contract.proposed} tone="text-warn" />}
                   <Line label={t("billed")} v={s.billed} />
-                  <Line label={t("remaining")} v={s.remaining} />
+                  <Line label={s.final ? t("gap") : t("remaining")} v={s.remaining} />
                   {s.retention > 0 && <Line label={t("retentionHt")} v={s.retention} />}
+                  {s.retentionReleased > 0 && <Line label={t("retReleased")} v={-s.retentionReleased} tone="text-ok" />}
                   {s.prorata > 0 && <Line label={t("prorataHt")} v={s.prorata} />}
                   {s.advance > 0 && <Line label={t("advanceHt")} v={s.advance} />}
                   {s.penalties > 0 && <Line label={t("penaltiesHt")} v={s.penalties} tone="text-crit" />}
@@ -203,6 +249,63 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                 {po.object && <p className="text-sm">{po.object}</p>}
                 {po.notes && <p className="text-sm whitespace-pre-line text-muted">{po.notes}</p>}
                 <Photos items={poFiles.get(po.id)} />
+
+                {/* Bordereau de prix */}
+                <details className="group/bd rounded-xl border border-line">
+                  <summary className="flex cursor-pointer items-center gap-2 px-3 py-2.5 active:bg-sunk">
+                    <span className="min-w-0 flex-1"><b className="block text-sm">{t("bordereau")}</b><span className="block text-[12.5px] text-muted">{lines.length ? t("bordereauCount", { n: lines.length }) : t("bordereauEmpty")}</span></span>
+                    <Icon name="chevron" className="size-4 text-muted transition group-open/bd:rotate-90" />
+                  </summary>
+                  <div className="space-y-3 border-t border-line p-3">
+                    {lines.length > 0 && (
+                      <form action={saveLines} className="space-y-2">
+                        <input type="hidden" name="poId" value={po.id} />
+                        <div className="divide-y divide-line">
+                          {lines.map((l) => {
+                            const done = lastQ.get(l.id) ?? 0;
+                            return (
+                              <details key={l.id} className="group/ln py-2">
+                                <summary className="flex cursor-pointer items-start gap-2">
+                                  <span className="min-w-0 flex-1">
+                                    <span className="line-clamp-2 text-[13px] leading-snug">{l.ref && <b className="me-1">{l.ref}</b>}{l.label}</span>
+                                    <span className="num block text-xs text-muted">{nq(l.qty)} {l.unit} × {dh(l.unitPrice)}{lastQ.size > 0 && <> · <span className={done > l.qty ? "font-semibold text-crit" : ""}>{t("qtyDone", { qty: nq(done) })}</span></>}</span>
+                                  </span>
+                                  <span className="num text-sm font-semibold whitespace-nowrap">{dh(lineAmount(l.qty, l.unitPrice))}</span>
+                                </summary>
+                                <div className="mt-2 grid grid-cols-6 gap-2">
+                                  <input className="field col-span-2" name={`ref_${l.id}`} defaultValue={l.ref ?? ""} placeholder={t("lnRef")} aria-label={t("lnRef")} />
+                                  <input className="field col-span-4" name={`label_${l.id}`} defaultValue={l.label} required aria-label={t("lnLabel")} />
+                                  <input className="field col-span-2" name={`unit_${l.id}`} defaultValue={l.unit ?? ""} placeholder={t("lnUnit")} aria-label={t("lnUnit")} />
+                                  <input className="field num col-span-2" inputMode="decimal" name={`qty_${l.id}`} defaultValue={nq(l.qty)} aria-label={t("lnQty")} />
+                                  <input className="field num col-span-2" inputMode="decimal" name={`pu_${l.id}`} defaultValue={nq(l.unitPrice)} aria-label={t("lnPrice")} />
+                                  <label className="col-span-6 flex items-center gap-2 text-[13px] text-crit"><input type="checkbox" name={`del_${l.id}`} /> {t("lnDelete")}</label>
+                                </div>
+                              </details>
+                            );
+                          })}
+                        </div>
+                        <div className="grid grid-cols-6 gap-2 rounded-lg bg-sunk/60 p-2">
+                          <span className="col-span-6 text-xs font-semibold text-muted">{t("lnAdd")}</span>
+                          <input className="field col-span-2" name="ref_new" placeholder={t("lnRef")} aria-label={t("lnRef")} />
+                          <input className="field col-span-4" name="label_new" placeholder={t("lnLabel")} aria-label={t("lnLabel")} />
+                          <input className="field col-span-2" name="unit_new" placeholder={t("lnUnit")} aria-label={t("lnUnit")} />
+                          <input className="field num col-span-2" inputMode="decimal" name="qty_new" placeholder={t("lnQty")} aria-label={t("lnQty")} />
+                          <input className="field num col-span-2" inputMode="decimal" name="pu_new" placeholder={t("lnPrice")} aria-label={t("lnPrice")} />
+                        </div>
+                        <button className="btn btn-sm btn-primary w-full">{t("lnSave")}</button>
+                      </form>
+                    )}
+                    <details open={lines.length === 0}>
+                      <summary className="cursor-pointer py-1 text-sm font-semibold text-brand">+ {t("importTitle")}</summary>
+                      <form action={importLines} className="mt-2 space-y-2">
+                        <input type="hidden" name="poId" value={po.id} />
+                        <textarea className="field num text-[13px]" rows={5} name="text" required placeholder={t("importPlaceholder")} />
+                        <p className="text-[13px] text-muted">{t("importHint")}</p>
+                        <button className="btn w-full">{t("importGo")}</button>
+                      </form>
+                    </details>
+                  </div>
+                </details>
 
                 {/* Décomptes */}
                 <div>
@@ -243,6 +346,31 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                                 </li>
                               ))}
                             </ol>
+                            {(() => {
+                              const own = qtyOf(l.id);
+                              if (!own.size) return null;
+                              const prevLine = s.lines[s.lines.indexOf(l) - 1];
+                              const moved = quantityDetail(lines, own, qtyOf(prevLine?.id)).filter((x) => x.cumQty > 0 || x.prevQty > 0);
+                              return (
+                                <details>
+                                  <summary className="cursor-pointer py-1 text-[13px] font-semibold text-muted">{t("qtyDetail", { n: moved.length })}</summary>
+                                  <ul className="mt-1 divide-y divide-line rounded-lg border border-line bg-card text-[13px]">
+                                    {moved.map((x) => (
+                                      <li key={x.id} className="flex items-start gap-2 px-2.5 py-1.5">
+                                        <span className="min-w-0 flex-1"><span className="line-clamp-2 leading-snug">{x.label}</span>
+                                          <span className={`num block text-xs ${x.over ? "font-semibold text-crit" : "text-muted"}`}>{nq(x.cumQty)} / {nq(x.qty)} {x.unit}{x.periodQty !== 0 && ` (${x.periodQty > 0 ? "+" : ""}${nq(x.periodQty)})`}{x.over && ` · ${t("qtyOver")}`}</span></span>
+                                        <span className="num whitespace-nowrap">{dh(x.cumAmount)}</span>
+                                      </li>
+                                    ))}
+                                    {st.offLinesHt > 0 && <li className="flex gap-2 px-2.5 py-1.5"><span className="flex-1">{t("offLines")}</span><span className="num">{dh(st.offLinesHt)}</span></li>}
+                                  </ul>
+                                </details>
+                              );
+                            })()}
+                            <div className="flex flex-wrap gap-2">
+                              <a className="btn btn-sm" target="_blank" href={`/sites/${id}/finances/decomptes/${l.id}/pdf`}><Icon name="download" className="size-4" />PDF</a>
+                              <a className="btn btn-sm" href={`/sites/${id}/finances/decomptes/${l.id}/csv`}><Icon name="download" className="size-4" />Excel</a>
+                            </div>
                             {st.statusBy && <p className="text-[12.5px] text-muted">{t("statusBy", { name: who.get(st.statusBy) ?? "" })}</p>}
                             {st.note && <p className="text-sm whitespace-pre-line">{st.note}</p>}
                             <Photos items={stFiles.get(l.id)} />
@@ -255,7 +383,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                               <summary className="cursor-pointer py-1 text-[13px] font-semibold text-muted">{t("editStatement")}</summary>
                               <form action={saveStatement} className="mt-2 space-y-3">
                                 <input type="hidden" name="poId" value={po.id} /><input type="hidden" name="statementId" value={l.id} />
-                                <StatementFields st={st} />
+                                <StatementFields poId={po.id} st={st} />
                                 <div className="flex justify-between gap-2">
                                   <ConfirmButton formAction={deleteStatement} message={tc("confirmDelete")}>{tc("delete")}</ConfirmButton>
                                   <button className="btn btn-sm btn-primary">{tc("save")}</button>
@@ -267,10 +395,38 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                       );
                     })}
                   </div>
-                  <details className="mt-2">
-                    <summary className="cursor-pointer py-1 text-sm font-semibold text-brand">+ {t("newStatement")}</summary>
-                    <form action={saveStatement} className="mt-2 space-y-3"><input type="hidden" name="poId" value={po.id} /><StatementFields /><button className="btn btn-primary w-full">{t("addStatement")}</button></form>
-                  </details>
+                  {!s.final && (
+                    <details className="mt-2">
+                      <summary className="cursor-pointer py-1 text-sm font-semibold text-brand">+ {t("newStatement")}</summary>
+                      <form action={saveStatement} className="mt-2 space-y-3"><input type="hidden" name="poId" value={po.id} /><StatementFields poId={po.id} /><button className="btn btn-primary w-full">{t("addStatement")}</button></form>
+                    </details>
+                  )}
+                  {/* Marché soldé : libération de la retenue de garantie */}
+                  {s.final && (
+                    <div className="mt-3 rounded-xl border border-line bg-sunk/60 p-3">
+                      <h4 className="text-sm font-bold">{t("retTitle")}</h4>
+                      <p className="text-[13px] text-muted">{t("settledHint")}</p>
+                      <dl className="mt-2 text-sm">
+                        <Line label={t("retHeldTotal")} v={retained} />
+                        <Line label={t("retReleased")} v={s.retentionReleased} tone={s.retentionReleased ? "text-ok" : ""} />
+                        <Line label={t("retStill")} v={s.retentionHeld} strong />
+                      </dl>
+                      {s.retentionReleased > 0 && <p className="num mt-1 text-[12.5px] text-muted">{t("retReleasedOn", { date: fmtDate(po.retentionReleasedOn) })} · {po.retentionPaidOn ? t("retPaidOn", { date: fmtDate(po.retentionPaidOn) }) : t("retToPay")}</p>}
+                      {retained > 0 && (
+                        <details className="mt-2" open={s.retentionReleased === 0}>
+                          <summary className="cursor-pointer py-1 text-sm font-semibold text-brand">{s.retentionReleased ? t("retEdit") : t("retRelease")}</summary>
+                          <form action={saveRetention} className="mt-2 grid grid-cols-2 gap-3">
+                            <input type="hidden" name="poId" value={po.id} />
+                            <div className="col-span-2"><label className="label">{t("retAmount")}</label><input className="field num" type="number" inputMode="decimal" step="0.01" min="0" max={retained} name="releasedHt" defaultValue={s.retentionReleased || retained} required /></div>
+                            <div><label className="label">{t("retDate")}</label><input className="field" type="date" name="releasedOn" defaultValue={po.retentionReleasedOn ?? on} /></div>
+                            <div><label className="label">{t("retPaidDate")}</label><input className="field" type="date" name="paidOn" defaultValue={po.retentionPaidOn ?? ""} /></div>
+                            <p className="col-span-2 text-[13px] text-muted">{t("retHint")}</p>
+                            <button className="btn btn-primary col-span-2">{tc("save")}</button>
+                          </form>
+                        </details>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Avenants */}

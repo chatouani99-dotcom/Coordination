@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { contractValue, dh, nextStatus, poSummary, prorataShares, statementLines, suggestedDeductions, ttc, type Amendment, type Po, type Statement } from "./finance";
+import {
+  contractValue, csv, dh, linesTotal, nextStatus, parseAmount, parseBordereau, poSummary, prorataShares, quantityDetail, statementLines, suggestedDeductions, ttc,
+  type Amendment, type Po, type PoLine, type Statement,
+} from "./finance";
 
 const po: Po = { id: "po1", orgId: "ems", amountHt: 400000, vatRate: 20, retentionPct: 10, proratePct: 1.5 };
 const am = (amountHt: number, status: Amendment["status"]): Amendment => ({ poId: "po1", amountHt, status });
@@ -66,5 +69,67 @@ describe("affichage", () => {
   it("formate les montants à la française et calcule le TTC", () => {
     expect(dh(1234567.5)).toBe("1 234 567,50");
     expect(ttc(100000, 20)).toBe(120000);
+  });
+});
+
+describe("retenue de garantie", () => {
+  const sts = [st(1, 200000, "paye", { retentionHt: 20000 }), st(2, 400000, "paye", { retentionHt: 20000, isFinal: true })];
+  it("reste détenue tant qu'elle n'est pas libérée", () => {
+    const s = poSummary(po, [], sts);
+    expect(s.retentionHeld).toBe(40000);
+    expect(s.paid).toBe(360000);
+    expect(s.final?.number).toBe(2);
+  });
+  it("libérée : elle devient à payer, puis payée", () => {
+    const released = poSummary({ ...po, retentionReleasedHt: 40000 }, [], sts);
+    expect(released.retentionHeld).toBe(0);
+    expect(released.toPay).toBe(40000);
+    const paid = poSummary({ ...po, retentionReleasedHt: 40000, retentionPaidOn: "2027-12-24" }, [], sts);
+    expect(paid.toPay).toBe(0);
+    expect(paid.paid).toBe(400000);
+  });
+  it("on ne libère jamais plus que ce qui a été retenu", () => {
+    expect(poSummary({ ...po, retentionReleasedHt: 99999 }, [], sts).retentionReleased).toBe(40000);
+  });
+});
+
+describe("bordereau de prix", () => {
+  const lines: PoLine[] = [
+    { id: "a", sort: 0, ref: "1.1", label: "Chemin de câbles", unit: "ml", qty: 200, unitPrice: 150 },
+    { id: "b", sort: 1, ref: "1.2", label: "Tableau divisionnaire", unit: "U", qty: 4, unitPrice: 12500 },
+  ];
+  it("le montant du marché est la somme quantité × prix unitaire", () => {
+    expect(linesTotal(lines)).toBe(80000);
+  });
+  it("détaille cumul, précédent et période par ligne, et signale un dépassement", () => {
+    const d = quantityDetail(lines, new Map([["a", 230], ["b", 2]]), new Map([["a", 100]]));
+    expect(d[0]).toMatchObject({ cumAmount: 34500, prevAmount: 15000, periodAmount: 19500, periodQty: 130, over: true });
+    expect(d[1]).toMatchObject({ cumAmount: 25000, periodAmount: 25000, over: false });
+    expect(Math.round(d[1].progressPct)).toBe(50);
+  });
+  it("lit les nombres saisis à la française", () => {
+    expect(parseAmount("1 234,50")).toBe(1234.5);
+    expect(parseAmount("1.234,50")).toBe(1234.5);
+    expect(parseAmount("12,500.00 DH")).toBe(12500);
+    expect(parseAmount("ml")).toBe(null);
+  });
+  it("importe un bordereau collé depuis Excel et écarte titres et totaux", () => {
+    const pasted = ["N°\tDésignation\tU\tQté\tPU\tMontant", "1\tÉLECTRICITÉ", "1.1\tChemin de câbles 200 mm\tml\t200\t150,00\t30 000,00",
+      "1.2\tTableau divisionnaire\tU\t4\t12 500,00\t50 000,00", "\tTOTAL HT\t\t\t\t80 000,00"].join("\n");
+    const r = parseBordereau(pasted);
+    expect(r.lines).toEqual([
+      { ref: "1.1", label: "Chemin de câbles 200 mm", unit: "ml", qty: 200, unitPrice: 150 },
+      { ref: "1.2", label: "Tableau divisionnaire", unit: "U", qty: 4, unitPrice: 12500 },
+    ]);
+    expect(r.skipped).toBe(3);
+  });
+  it("accepte aussi des points-virgules et l'absence de numéro", () => {
+    expect(parseBordereau("Peinture murs;m²;350,5;45").lines).toEqual([{ ref: null, label: "Peinture murs", unit: "m²", qty: 350.5, unitPrice: 45 }]);
+  });
+});
+
+describe("export tableur", () => {
+  it("point-virgule, virgule décimale et guillemets pour Excel en français", () => {
+    expect(csv([["Désignation; détail", 1234.5, null]])).toBe('\ufeff"Désignation; détail";1234,5;\r\n');
   });
 });

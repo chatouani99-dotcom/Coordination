@@ -317,10 +317,27 @@ export const purchaseOrders = mysqlTable("purchase_orders", {
   retentionPct: decimal("retention_pct", { precision: 5, scale: 2, mode: "number" }).notNull().default(10),
   proratePct: decimal("prorate_pct", { precision: 5, scale: 2, mode: "number" }).notNull().default(0),
   status: mysqlEnum("status", PO_STATUS).notNull().default("emis"),
+  // Retenue de garantie : libérée (montant et date) puis payée, après le décompte définitif.
+  retentionReleasedHt: money("retention_released_ht").notNull().default(0),
+  retentionReleasedOn: date("retention_released_on", { mode: "string" }),
+  retentionPaidOn: date("retention_paid_on", { mode: "string" }),
   notes: text("notes"),
   createdBy: id("created_by").notNull().references(() => users.id),
   createdAt: now(),
 }, (t) => [index("po_project").on(t.projectId)]);
+
+/** Ligne du bordereau de prix d'un bon de commande. Quand un bordereau existe, le montant du bon de commande en est la somme. */
+export const poLines = mysqlTable("po_lines", {
+  id: id().primaryKey(),
+  poId: id("po_id").notNull().references(() => purchaseOrders.id, { onDelete: "cascade" }),
+  projectId: id("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  sort: int("sort").notNull().default(0),
+  ref: varchar("ref", { length: 30 }),
+  label: varchar("label", { length: 400 }).notNull(),
+  unit: varchar("unit", { length: 20 }),
+  qty: decimal("qty", { precision: 14, scale: 3, mode: "number" }).notNull().default(0),
+  unitPrice: money("unit_price").notNull().default(0),
+}, (t) => [index("pol_po").on(t.poId)]);
 
 /** Avenant : plus-value ou moins-value sur un bon de commande. Ne compte dans le marché qu'une fois validé ou signé. */
 export const amendments = mysqlTable("amendments", {
@@ -343,6 +360,8 @@ export const statements = mysqlTable("statements", {
   number: int("number").notNull(),
   statementDate: date("statement_date", { mode: "string" }).notNull(),
   cumulativeHt: money("cumulative_ht").notNull(),
+  // Avec un bordereau : part du cumul saisie hors bordereau (travaux d'avenant, forfaits). Le reste vient des quantités.
+  offLinesHt: money("off_lines_ht").notNull().default(0),
   retentionHt: money("retention_ht").notNull().default(0),
   prorataHt: money("prorata_ht").notNull().default(0),
   advanceHt: money("advance_ht").notNull().default(0),
@@ -359,6 +378,13 @@ export const statements = mysqlTable("statements", {
   createdBy: id("created_by").notNull().references(() => users.id),
   createdAt: now(),
 }, (t) => [index("st_po").on(t.poId), index("st_project").on(t.projectId)]);
+
+/** Quantité cumulée d'une ligne du bordereau à la date d'un décompte. */
+export const statementLines = mysqlTable("statement_lines", {
+  statementId: id("statement_id").notNull().references(() => statements.id, { onDelete: "cascade" }),
+  poLineId: id("po_line_id").notNull().references(() => poLines.id, { onDelete: "cascade" }),
+  cumulativeQty: decimal("cumulative_qty", { precision: 14, scale: 3, mode: "number" }).notNull().default(0),
+}, (t) => [primaryKey({ columns: [t.statementId, t.poLineId] })]);
 
 /** Dépense commune du chantier (eau, électricité, gardiennage, nettoyage…), répartie au prorata des marchés. */
 export const prorataExpenses = mysqlTable("prorata_expenses", {

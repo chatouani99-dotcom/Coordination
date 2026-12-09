@@ -15,7 +15,7 @@ import { fmtDate } from "@/components/ui";
 
 // Rapports toujours rédigés en français, quelle que soit la langue de l'utilisateur.
 
-const RED = "#9B2635", INK = "#1d1a1b", GREY = "#6c6567", LINE = "#d9d2d3", SOFT = "#f4f1f1";
+export const RED = "#9B2635", INK = "#1d1a1b", GREY = "#6c6567", LINE = "#d9d2d3", SOFT = "#f4f1f1";
 const PRIORITY = { normale: "Normale", haute: "Haute", critique: "Critique" } as const;
 const ATT = { invite: "Invité", present: "Présent", absent: "Absent", excuse: "Excusé" } as const;
 const RES = { ouverte: "Ouverte", en_cours: "En correction", a_verifier: "À vérifier", levee: "Levée" } as const;
@@ -104,10 +104,10 @@ export async function minutesText(meetingId: string): Promise<string> {
 }
 
 // ---------------------------------------------------------------- PDF
-type Doc = InstanceType<typeof PDFDocument>;
-const M = 36; // marge
+export type Doc = InstanceType<typeof PDFDocument>;
+export const M = 36; // marge
 
-function newDoc(layout: "portrait" | "landscape", title: string, subtitle: string) {
+export function newDoc(layout: "portrait" | "landscape", title: string, subtitle: string) {
   const doc = new PDFDocument({ size: "A4", layout, margin: M, bufferPages: true, info: { Title: `${title} — ${subtitle}`, Author: "CHATTAL Ingénierie & Coordination" } });
   const chunks: Buffer[] = [];
   doc.on("data", (c: Buffer) => chunks.push(c));
@@ -122,7 +122,7 @@ function newDoc(layout: "portrait" | "landscape", title: string, subtitle: strin
   return { doc, done };
 }
 
-function finish(doc: Doc, footer: string) {
+export function finish(doc: Doc, footer: string) {
   const range = doc.bufferedPageRange();
   for (let i = 0; i < range.count; i++) {
     doc.switchToPage(i);
@@ -135,15 +135,15 @@ function finish(doc: Doc, footer: string) {
   doc.end();
 }
 
-const bottom = (doc: Doc) => doc.page.height - 40;
+export const bottom = (doc: Doc) => doc.page.height - 40;
 
-function heading(doc: Doc, text: string) {
+export function heading(doc: Doc, text: string) {
   if (doc.y > bottom(doc) - 60) doc.addPage();
   doc.moveDown(0.6).font("Helvetica-Bold").fontSize(11).fillColor(RED).text(text, M).fillColor(INK).moveDown(0.3);
 }
 
 /** Tableau à lignes de hauteur variable, avec en-tête répété à chaque page. */
-function table(doc: Doc, cols: { label: string; w: number; align?: "left" | "right" | "center"; bold?: boolean }[], rows: string[][]) {
+export function table(doc: Doc, cols: { label: string; w: number; align?: "left" | "right" | "center"; bold?: boolean }[], rows: string[][]) {
   const total = doc.page.width - 2 * M, sum = cols.reduce((n, c) => n + c.w, 0);
   const widths = cols.map((c) => (c.w / sum) * total), pad = 4;
   const header = () => {

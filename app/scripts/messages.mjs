@@ -733,6 +733,59 @@ const M8 = {
 };
 for (const [ns, keys] of Object.entries(M8)) M[ns] = { ...(M[ns] ?? {}), ...keys };
 
+const M10 = {
+  fin: {
+    errSettled: ["Ce marché est soldé : le décompte définitif est établi. Retirez la mention « définitif » pour ajouter un décompte.", "This contract is settled: the final statement exists. Untick “final” to add another statement.", "هذه الصفقة مصفّاة: الكشف النهائي منجز. أزل علامة «نهائي» لإضافة كشف."],
+    errFinal: ["Seul le dernier décompte peut être le décompte définitif.", "Only the last statement can be the final one.", "الكشف الأخير وحده يمكن أن يكون نهائيا."],
+    imported: ["{n} ligne(s) ajoutée(s) au bordereau, {skipped} ligne(s) ignorée(s) (titres, totaux).", "{n} line(s) added to the schedule, {skipped} skipped (headings, totals).", "أضيف {n} سطر إلى جدول الأثمان، وتم تجاهل {skipped} (عناوين، مجاميع)."],
+    exportSite: ["Exporter la situation du site (Excel)", "Export the site's statement summary (Excel)", "تصدير وضعية الموقع (Excel)"],
+    settled: ["Soldé", "Settled", "مصفّى"],
+    gap: ["Écart avec le marché", "Variance against the contract", "الفرق مع الصفقة"],
+    bordereau: ["Bordereau de prix", "Schedule of prices", "جدول الأثمان"],
+    bordereauCount: ["{n} ligne(s) — le montant du bon de commande en est la somme", "{n} line(s) — the purchase order amount is their total", "{n} سطر — مبلغ سند الطلب هو مجموعها"],
+    bordereauEmpty: ["Facultatif : quantités et prix unitaires, pour des décomptes ligne par ligne", "Optional: quantities and unit prices, for line-by-line statements", "اختياري: الكميات والأثمان الأحادية لكشوف مفصلة سطرا بسطر"],
+    qtyDone: ["réalisé {qty}", "done {qty}", "المنجز {qty}"],
+    qtyOver: ["dépasse le marché", "exceeds the contract", "يتجاوز الصفقة"],
+    qtyCumulative: ["Quantités réalisées — cumul depuis le début", "Quantities done — cumulative since the start", "الكميات المنجزة — تراكمية منذ البداية"],
+    qtyMarket: ["Marché {qty} {unit}", "Contract {qty} {unit}", "الصفقة {qty} {unit}"],
+    qtyPrev: ["précédent {qty}", "previous {qty}", "السابق {qty}"],
+    qtyHint: ["Chaque case reprend la quantité du décompte précédent : ne modifiez que les lignes qui ont avancé. Le montant se calcule seul.", "Each box starts from the previous statement's quantity: change only the lines that moved. The amount is calculated for you.", "كل خانة تبدأ بكمية الكشف السابق: غيّر فقط الأسطر التي تقدمت. المبلغ يُحتسب تلقائيا."],
+    qtyDetail: ["Détail des quantités ({n})", "Quantity detail ({n})", "تفصيل الكميات ({n})"],
+    offLines: ["Travaux hors bordereau — cumul HT", "Works outside the schedule — cumulative excl. VAT", "أشغال خارج الجدول — تراكمي دون ضريبة"],
+    lnRef: ["N°", "No.", "رقم"], lnLabel: ["Désignation", "Description", "البيان"], lnUnit: ["Unité", "Unit", "الوحدة"], lnQty: ["Quantité", "Quantity", "الكمية"], lnPrice: ["Prix unitaire HT", "Unit price excl. VAT", "الثمن الأحادي"],
+    lnDelete: ["Supprimer cette ligne", "Delete this line", "حذف هذا السطر"],
+    lnAdd: ["Ajouter une ligne", "Add a line", "إضافة سطر"],
+    lnSave: ["Enregistrer le bordereau", "Save the schedule", "حفظ الجدول"],
+    importTitle: ["Coller un bordereau depuis Excel", "Paste a schedule from Excel", "لصق جدول من Excel"],
+    importPlaceholder: ["N°\tDésignation\tUnité\tQuantité\tPrix unitaire", "No.\tDescription\tUnit\tQuantity\tUnit price", "رقم\tالبيان\tالوحدة\tالكمية\tالثمن الأحادي"],
+    importHint: ["Dans Excel, sélectionnez les lignes du bordereau (N°, désignation, unité, quantité, prix unitaire), copiez, puis collez ici. Les titres et les totaux sont ignorés.", "In Excel, select the schedule rows (no., description, unit, quantity, unit price), copy, then paste here. Headings and totals are skipped.", "في Excel حدد أسطر الجدول (رقم، بيان، وحدة، كمية، ثمن أحادي)، انسخ ثم الصق هنا. العناوين والمجاميع تُتجاهل."],
+    importGo: ["Ajouter ces lignes", "Add these lines", "إضافة هذه الأسطر"],
+    isFinalHint: ["Arrête les comptes du marché : plus de nouveau décompte, puis libération de la retenue de garantie.", "Closes the contract's accounts: no further statement, then release of the retention.", "يحصر حسابات الصفقة: لا كشف جديد بعده، ثم الإفراج عن الاقتطاع الضامن."],
+    retTitle: ["Retenue de garantie", "Retention", "الاقتطاع الضامن"],
+    settledHint: ["Le décompte définitif est établi : le marché est soldé.", "The final statement exists: the contract is settled.", "الكشف النهائي منجز: الصفقة مصفّاة."],
+    retHeldTotal: ["Retenue sur les décomptes", "Withheld on statements", "المقتطع من الكشوف"],
+    retReleased: ["Retenue de garantie libérée", "Retention released", "الاقتطاع الضامن المفرج عنه"],
+    retStill: ["Encore retenue", "Still withheld", "ما زال مقتطعا"],
+    retReleasedOn: ["Libérée le {date}", "Released on {date}", "أفرج عنه في {date}"],
+    retPaidOn: ["payée le {date}", "paid on {date}", "أُدي في {date}"],
+    retToPay: ["à payer", "to be paid", "للأداء"],
+    retRelease: ["Libérer la retenue de garantie", "Release the retention", "الإفراج عن الاقتطاع الضامن"],
+    retEdit: ["Modifier la libération", "Edit the release", "تعديل الإفراج"],
+    retAmount: ["Montant libéré HT", "Amount released excl. VAT", "المبلغ المفرج عنه دون ضريبة"],
+    retDate: ["Libérée le", "Released on", "تاريخ الإفراج"],
+    retPaidDate: ["Payée le", "Paid on", "تاريخ الأداء"],
+    retHint: ["Une fois libérée, la retenue passe dans « à payer » ; avec une date de paiement, dans « payé ». Mettez 0 pour annuler.", "Once released, the retention counts as “to pay”; with a payment date, as “paid”. Enter 0 to cancel.", "بعد الإفراج يُحتسب ضمن «للأداء»؛ ومع تاريخ الأداء ضمن «المؤدى». أدخل 0 للإلغاء."],
+  },
+};
+
+const M9 = { common: {
+  close: ["Fermer", "Close", "إغلاق"],
+  previous: ["Photo précédente", "Previous photo", "الصورة السابقة"],
+  next: ["Photo suivante", "Next photo", "الصورة التالية"],
+} };
+for (const [ns, keys] of Object.entries(M9)) M[ns] = { ...(M[ns] ?? {}), ...keys };
+for (const [ns, keys] of Object.entries(M10)) M[ns] = { ...(M[ns] ?? {}), ...keys };
+
 ["fr", "en", "ar"].forEach((locale, i) => {
   const out = Object.fromEntries(Object.entries(M).map(([ns, keys]) => [ns, Object.fromEntries(Object.entries(keys).map(([k, v]) => [k, v[i]]))]));
   writeFileSync(new URL(`../messages/${locale}.json`, import.meta.url), JSON.stringify(out, null, 2) + "\n");

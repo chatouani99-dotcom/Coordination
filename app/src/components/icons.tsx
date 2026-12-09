@@ -14,6 +14,7 @@ const P: Record<string, string> = {
   back: "M15 5l-7 7 7 7",
   chevron: "M9 5l7 7-7 7",
   edit: "M4 20h4L19 9l-4-4L4 16v4Zm10-13 4 4",
+  download: "M12 4v11m0 0-4-4m4 4 4-4M5 20h14",
 };
 
 export function Icon({ name, className = "size-5" }: { name: keyof typeof P | string; className?: string }) {

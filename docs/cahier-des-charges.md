@@ -124,6 +124,14 @@ Visible de CHATTAL et des chefs de projet du client ; aucun accès pour les entr
 - **Compte prorata** : dépenses communes réparties selon le poids de chaque marché, avec le solde par intervenant.
 - **Alertes** : intervenant décompté en avance sur ses travaux validés (écart de plus de 10 points), décompte en attente depuis plus de 15 jours, entreprise sans bon de commande.
 
+**Bordereau de prix (facultatif).** Chaque bon de commande peut porter un bordereau : n°, désignation, unité, quantité, prix unitaire. Il se colle depuis Excel (titres et totaux ignorés) et se corrige ligne par ligne. Quand il existe, le montant du bon de commande est la somme des lignes.
+
+**Décomptes en quantités.** Avec un bordereau, un décompte se saisit en quantités cumulées par ligne (pré-remplies avec le décompte précédent), plus un montant « hors bordereau » ; le cumul se calcule seul et un dépassement de la quantité du marché est signalé. Sans bordereau, on saisit le cumul en montant.
+
+**Décompte définitif.** Seul le dernier décompte peut être définitif ; il solde le marché (plus de nouveau décompte) et affiche l'écart avec le marché. La retenue de garantie (10 % par défaut) est alors libérée : montant et date, puis date de paiement ; elle entre dans « à payer » puis « payé ». Pas d'avance au démarrage.
+
+**Exports.** Chaque décompte s'édite en PDF (cartouche, détail des quantités, récapitulatif, visas) et en fichier CSV lisible par Excel ; la situation du site (une ligne par décompte) s'exporte aussi pour Excel. Mêmes droits que la rubrique.
+
 ## 5. Interface
 - Français, arabe (affichage de droite à gauche) et anglais ; chaque utilisateur choisit sa langue. Les textes saisis ne sont pas traduits.
 - Une seule application, avec une mise en page pensée pour le téléphone (usage sur site, une main) et une autre pour l'ordinateur ; installable sur l'écran d'accueil du téléphone.

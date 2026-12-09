@@ -128,5 +128,21 @@ export const MIGRATIONS: { tag: string; statements: string[] }[] = [
       "CREATE INDEX `st_po` ON `statements` (`po_id`);",
       "CREATE INDEX `st_project` ON `statements` (`project_id`);"
     ]
+  },
+  {
+    "tag": "0003_bordereau",
+    "statements": [
+      "CREATE TABLE `po_lines` (\n\t`id` varchar(36) NOT NULL,\n\t`po_id` varchar(36) NOT NULL,\n\t`project_id` varchar(36) NOT NULL,\n\t`sort` int NOT NULL DEFAULT 0,\n\t`ref` varchar(30),\n\t`label` varchar(400) NOT NULL,\n\t`unit` varchar(20),\n\t`qty` decimal(14,3) NOT NULL DEFAULT 0,\n\t`unit_price` decimal(14,2) NOT NULL DEFAULT 0,\n\tCONSTRAINT `po_lines_id` PRIMARY KEY(`id`)\n);",
+      "CREATE TABLE `statement_lines` (\n\t`statement_id` varchar(36) NOT NULL,\n\t`po_line_id` varchar(36) NOT NULL,\n\t`cumulative_qty` decimal(14,3) NOT NULL DEFAULT 0,\n\tCONSTRAINT `statement_lines_statement_id_po_line_id_pk` PRIMARY KEY(`statement_id`,`po_line_id`)\n);",
+      "ALTER TABLE `purchase_orders` ADD `retention_released_ht` decimal(14,2) DEFAULT 0 NOT NULL;",
+      "ALTER TABLE `purchase_orders` ADD `retention_released_on` date;",
+      "ALTER TABLE `purchase_orders` ADD `retention_paid_on` date;",
+      "ALTER TABLE `statements` ADD `off_lines_ht` decimal(14,2) DEFAULT 0 NOT NULL;",
+      "ALTER TABLE `po_lines` ADD CONSTRAINT `po_lines_po_id_purchase_orders_id_fk` FOREIGN KEY (`po_id`) REFERENCES `purchase_orders`(`id`) ON DELETE cascade ON UPDATE no action;",
+      "ALTER TABLE `po_lines` ADD CONSTRAINT `po_lines_project_id_projects_id_fk` FOREIGN KEY (`project_id`) REFERENCES `projects`(`id`) ON DELETE cascade ON UPDATE no action;",
+      "ALTER TABLE `statement_lines` ADD CONSTRAINT `statement_lines_statement_id_statements_id_fk` FOREIGN KEY (`statement_id`) REFERENCES `statements`(`id`) ON DELETE cascade ON UPDATE no action;",
+      "ALTER TABLE `statement_lines` ADD CONSTRAINT `statement_lines_po_line_id_po_lines_id_fk` FOREIGN KEY (`po_line_id`) REFERENCES `po_lines`(`id`) ON DELETE cascade ON UPDATE no action;",
+      "CREATE INDEX `pol_po` ON `po_lines` (`po_id`);"
+    ]
   }
 ];

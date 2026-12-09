@@ -2,17 +2,17 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, eq, max } from "drizzle-orm";
+import { and, asc, eq, inArray, max } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import {
-  AMENDMENT_STATUS, PO_STATUS, amendments, documentVersions, documents, lots, organizations, prorataExpenses, purchaseOrders, statements,
+  AMENDMENT_STATUS, PO_STATUS, amendments, documentVersions, documents, lots, organizations, poLines, prorataExpenses, purchaseOrders, statementLines, statements,
   type DocCategory,
 } from "@/db/schema";
 import { loadProject, requireUser, type CurrentUser } from "@/lib/auth";
 import { allow, audit, data, optDate, optId, optStr, str } from "@/lib/action-utils";
 import { newId } from "@/lib/crypto";
-import { nextStatus, prevStatus, round2, statementLines, suggestedDeductions } from "@/lib/finance";
+import { linesTotal, nextStatus, parseAmount, parseBordereau, prevStatus, round2, statementLines as computeLines, suggestedDeductions } from "@/lib/finance";
 import { canEditFinances } from "@/lib/policy";
 import { today } from "@/lib/progress";
 import { UploadError, formFiles, storeFile } from "@/lib/storage";
@@ -63,6 +63,7 @@ export async function savePo(fd: FormData) {
     poId = newId();
     await db.insert(purchaseOrders).values({ id: poId, projectId, createdBy: user.userId, ...fields });
   }
+  await syncPo(poId);
   await attach(user, projectId, "bc", poId, formFiles(fd, "files"), "marche");
   await audit(user.userId, projectId, "purchase_order", poId, given ? "update" : "create", { orgId: v.orgId, amountHt: v.amountHt });
   revalidatePath(`/sites/${projectId}`, "layout");
@@ -87,6 +88,88 @@ export async function deletePo(fd: FormData) {
   await audit(user.userId, po.projectId, "purchase_order", po.id, "delete", { number: po.number, amountHt: po.amountHt, statements: sts.length });
   revalidatePath(`/sites/${po.projectId}`, "layout");
   redirect(home(po.projectId));
+}
+
+// ---------------------------------------------------------------- Bordereau de prix
+const qtyOf = (raw: FormDataEntryValue | null) => Math.max(0, Math.round((parseAmount(String(raw ?? "")) ?? 0) * 1000) / 1000);
+
+/**
+ * Remet d'aplomb les montants qui découlent du bordereau : le montant du bon de commande (somme des lignes)
+ * et le cumul des décomptes saisis en quantités (quantités × prix unitaires + travaux hors bordereau).
+ */
+async function syncPo(poId: string) {
+  const lines = await db.select().from(poLines).where(eq(poLines.poId, poId));
+  if (!lines.length) return;
+  await db.update(purchaseOrders).set({ amountHt: linesTotal(lines) }).where(eq(purchaseOrders.id, poId));
+  const sts = await db.select().from(statements).where(eq(statements.poId, poId));
+  if (!sts.length) return;
+  const qs = await db.select().from(statementLines).where(inArray(statementLines.statementId, sts.map((s) => s.id)));
+  const price = new Map(lines.map((l) => [l.id, l.unitPrice]));
+  for (const s of sts) {
+    const mine = qs.filter((q) => q.statementId === s.id);
+    if (!mine.length) continue; // décompte saisi en montant, avant l'existence du bordereau
+    const cumulativeHt = round2(mine.reduce((n, q) => n + round2(q.cumulativeQty * (price.get(q.poLineId) ?? 0)), 0) + s.offLinesHt);
+    if (cumulativeHt !== s.cumulativeHt) await db.update(statements).set({ cumulativeHt }).where(eq(statements.id, s.id));
+  }
+}
+
+/** Ajoute au bordereau les lignes collées depuis Excel. */
+export async function importLines(fd: FormData) {
+  const user = await requireUser();
+  const v = z.object({ poId: z.string().uuid(), text: z.string().max(200_000) }).parse(data(fd));
+  const po = await loadPo(user, v.poId);
+  const { lines, skipped } = parseBordereau(v.text);
+  const [{ m }] = await db.select({ m: max(poLines.sort) }).from(poLines).where(eq(poLines.poId, po.id));
+  const kept = lines.slice(0, 500);
+  if (kept.length) await db.insert(poLines).values(kept.map((l, i) => ({ id: newId(), poId: po.id, projectId: po.projectId, sort: (m ?? -1) + 1 + i, ...l, ref: l.ref?.slice(0, 30) ?? null, unit: l.unit?.slice(0, 20) ?? null })));
+  await syncPo(po.id);
+  await audit(user.userId, po.projectId, "purchase_order", po.id, "lines_import", { added: kept.length, skipped });
+  revalidatePath(`/sites/${po.projectId}`, "layout");
+  redirect(`/sites/${po.projectId}/finances?importe=${kept.length}&ignore=${skipped}#${po.id}`);
+}
+
+/** Enregistre tout le bordereau d'un coup : lignes modifiées, lignes supprimées (case cochée) et une ligne ajoutée. */
+export async function saveLines(fd: FormData) {
+  const user = await requireUser();
+  const po = await loadPo(user, z.string().uuid().parse(fd.get("poId")));
+  const existing = await db.select().from(poLines).where(eq(poLines.poId, po.id)).orderBy(asc(poLines.sort));
+  const read = (k: string) => {
+    const label = String(fd.get(`label_${k}`) ?? "").trim().slice(0, 400);
+    return {
+      label, ref: String(fd.get(`ref_${k}`) ?? "").trim().slice(0, 30) || null, unit: String(fd.get(`unit_${k}`) ?? "").trim().slice(0, 20) || null,
+      qty: qtyOf(fd.get(`qty_${k}`)), unitPrice: round2(Math.max(0, parseAmount(String(fd.get(`pu_${k}`) ?? "")) ?? 0)),
+    };
+  };
+  let removed = 0;
+  for (const l of existing) {
+    if (fd.get(`del_${l.id}`) === "on") { await db.delete(poLines).where(eq(poLines.id, l.id)); removed++; continue; }
+    if (!fd.has(`label_${l.id}`)) continue;
+    const next = read(l.id);
+    if (!next.label) continue;
+    if (next.label !== l.label || next.ref !== l.ref || next.unit !== l.unit || next.qty !== l.qty || next.unitPrice !== l.unitPrice) await db.update(poLines).set(next).where(eq(poLines.id, l.id));
+  }
+  const added = read("new");
+  if (added.label) await db.insert(poLines).values({ id: newId(), poId: po.id, projectId: po.projectId, sort: (existing.at(-1)?.sort ?? -1) + 1, ...added });
+  await syncPo(po.id);
+  await audit(user.userId, po.projectId, "purchase_order", po.id, "lines_update", { removed, added: added.label ? 1 : 0 });
+  revalidatePath(`/sites/${po.projectId}`, "layout");
+  redirect(home(po.projectId, po.id));
+}
+
+/** Retenue de garantie : libération (montant et date) puis paiement, une fois le décompte définitif établi. */
+export async function saveRetention(fd: FormData) {
+  const user = await requireUser();
+  const v = z.object({ poId: z.string().uuid(), releasedHt: positive, releasedOn: optDate, paidOn: optDate }).parse(data(fd));
+  const po = await loadPo(user, v.poId);
+  const sts = await db.select().from(statements).where(eq(statements.poId, po.id));
+  allow(sts.some((s) => s.isFinal));
+  const held = round2(sts.reduce((n, s) => n + s.retentionHt, 0));
+  const releasedHt = Math.min(v.releasedHt, held);
+  const fields = { retentionReleasedHt: releasedHt, retentionReleasedOn: releasedHt > 0 ? v.releasedOn ?? today() : null, retentionPaidOn: releasedHt > 0 ? v.paidOn : null };
+  await db.update(purchaseOrders).set(fields).where(eq(purchaseOrders.id, po.id));
+  await audit(user.userId, po.projectId, "purchase_order", po.id, "retention", fields);
+  revalidatePath(`/sites/${po.projectId}`, "layout");
+  redirect(home(po.projectId, po.id));
 }
 
 // ---------------------------------------------------------------- Avenants
@@ -121,21 +204,33 @@ export async function deleteAmendment(fd: FormData) {
 export async function saveStatement(fd: FormData) {
   const user = await requireUser();
   const v = z.object({
-    poId: z.string().uuid(), statementId: z.string().uuid().optional(), statementDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), cumulativeHt: positive,
+    poId: z.string().uuid(), statementId: z.string().uuid().optional(), statementDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), cumulativeHt: positive.optional(), offLinesHt: optAmount,
     retentionHt: optAmount, prorataHt: optAmount, advanceHt: optAmount, penaltiesHt: optAmount, isFinal: z.string().optional(), note: optStr(4000),
   }).parse(data(fd));
   const po = await loadPo(user, v.poId);
   const existing = await db.select().from(statements).where(eq(statements.poId, po.id));
   const current = v.statementId ? existing.find((s) => s.id === v.statementId) : null;
   allow(!v.statementId || !!current);
+  const back = (code: string) => redirect(`/sites/${po.projectId}/finances?erreur=${code}#${po.id}`);
+  // Après le décompte définitif, le marché est soldé : plus de nouveau décompte. Et le définitif est forcément le dernier.
+  const lastNumber = Math.max(0, ...existing.map((s) => s.number));
+  if (!current && existing.some((s) => s.isFinal)) back("solde");
+  if (v.isFinal === "on" && current && current.number < lastNumber) back("final");
+  // Avec un bordereau, le cumul se calcule : quantités cumulées × prix unitaires, plus les travaux hors bordereau.
+  const bordereau = await db.select().from(poLines).where(eq(poLines.poId, po.id));
+  const byQty = bordereau.length > 0 && bordereau.some((l) => fd.has(`q_${l.id}`));
+  const quantities = byQty ? bordereau.map((l) => ({ poLineId: l.id, cumulativeQty: qtyOf(fd.get(`q_${l.id}`)), unitPrice: l.unitPrice })) : [];
+  const offLinesHt = byQty ? v.offLinesHt ?? 0 : 0;
+  const cumulativeHt = byQty ? round2(quantities.reduce((n, q) => n + round2(q.cumulativeQty * q.unitPrice), 0) + offLinesHt) : v.cumulativeHt;
+  allow(cumulativeHt != null);
   // Le cumul ne peut pas reculer par rapport au décompte précédent.
-  const before = statementLines(existing.filter((s) => s.id !== v.statementId && (!current || s.number < current.number)));
+  const before = computeLines(existing.filter((s) => s.id !== v.statementId && (!current || s.number < current.number)));
   const previous = before.at(-1)?.cumulativeHt ?? 0;
-  if (v.cumulativeHt < previous) redirect(`/sites/${po.projectId}/finances?erreur=cumul#${po.id}`);
+  if (cumulativeHt < previous) back("cumul");
   // Retenues laissées vides : calculées d'après les taux du bon de commande.
-  const auto = suggestedDeductions(po, v.cumulativeHt - previous);
+  const auto = suggestedDeductions(po, cumulativeHt - previous);
   const fields = {
-    statementDate: v.statementDate, cumulativeHt: v.cumulativeHt, isFinal: v.isFinal === "on", note: v.note,
+    statementDate: v.statementDate, cumulativeHt, offLinesHt, isFinal: v.isFinal === "on", note: v.note,
     retentionHt: v.retentionHt ?? (current ? current.retentionHt : auto.retentionHt), prorataHt: v.prorataHt ?? (current ? current.prorataHt : auto.prorataHt),
     advanceHt: v.advanceHt ?? current?.advanceHt ?? 0, penaltiesHt: v.penaltiesHt ?? current?.penaltiesHt ?? 0,
   };
@@ -146,6 +241,12 @@ export async function saveStatement(fd: FormData) {
     statementId = newId();
     const [{ m }] = await db.select({ m: max(statements.number) }).from(statements).where(eq(statements.poId, po.id));
     await db.insert(statements).values({ id: statementId, poId: po.id, projectId: po.projectId, number: (m ?? 0) + 1, createdBy: user.userId, ...fields });
+  }
+  // Un décompte qui n'est plus définitif annule la libération de la retenue de garantie.
+  if (current?.isFinal && !fields.isFinal) await db.update(purchaseOrders).set({ retentionReleasedHt: 0, retentionReleasedOn: null, retentionPaidOn: null }).where(eq(purchaseOrders.id, po.id));
+  if (byQty) {
+    await db.delete(statementLines).where(eq(statementLines.statementId, statementId));
+    await db.insert(statementLines).values(quantities.map((q) => ({ statementId: statementId!, poLineId: q.poLineId, cumulativeQty: q.cumulativeQty })));
   }
   await attach(user, po.projectId, "decompte", statementId, formFiles(fd, "files"), "situation");
   await audit(user.userId, po.projectId, "statement", statementId, v.statementId ? "update" : "create", fields);
@@ -179,6 +280,8 @@ export async function deleteStatement(fd: FormData) {
   allow(!!s);
   const po = await loadPo(user, s.poId);
   await db.delete(statements).where(eq(statements.id, statementId));
+  // Sans décompte définitif, pas de libération de la retenue de garantie.
+  if (s.isFinal) await db.update(purchaseOrders).set({ retentionReleasedHt: 0, retentionReleasedOn: null, retentionPaidOn: null }).where(eq(purchaseOrders.id, po.id));
   await db.delete(documents).where(and(eq(documents.entityType, "decompte"), eq(documents.entityId, statementId)));
   await audit(user.userId, po.projectId, "statement", statementId, "delete", { number: s.number, cumulativeHt: s.cumulativeHt, status: s.status });
   revalidatePath(`/sites/${po.projectId}`, "layout");

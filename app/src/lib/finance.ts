@@ -2,11 +2,14 @@ import type { StatementStatus } from "@/db/schema";
 
 // Calculs financiers d'un site. Tous les montants sont hors taxes ; la TVA ne s'applique qu'à l'affichage.
 
-export type Po = { id: string; orgId: string; amountHt: number; vatRate: number; retentionPct: number; proratePct: number };
+export type Po = {
+  id: string; orgId: string; amountHt: number; vatRate: number; retentionPct: number; proratePct: number;
+  retentionReleasedHt?: number; retentionPaidOn?: string | null;
+};
 export type Amendment = { poId: string; amountHt: number; status: "propose" | "valide" | "signe" };
 export type Statement = {
   id: string; poId: string; number: number; cumulativeHt: number; retentionHt: number; prorataHt: number; advanceHt: number; penaltiesHt: number;
-  status: StatementStatus;
+  status: StatementStatus; isFinal?: boolean;
 };
 
 const ORDER: StatementStatus[] = ["recu", "verifie", "valide", "facture", "paye"];
@@ -48,16 +51,23 @@ export function poSummary(po: Po, amendments: Amendment[], statements: Statement
   const lines = statementLines(statements.filter((s) => s.poId === po.id));
   const billed = lines.at(-1)?.cumulativeHt ?? 0; // dernier cumul déclaré
   const sum = (pick: (l: (typeof lines)[number]) => number, min: StatementStatus = "recu") => round2(lines.filter((l) => atLeast(l.status, min)).reduce((n, l) => n + pick(l), 0));
-  const paid = sum((l) => l.net, "paye");
-  const approved = sum((l) => l.net, "valide"); // validé par le client, payé ou non
+  // Retenue de garantie : retenue sur les décomptes, puis libérée et payée après le décompte définitif.
+  const retained = sum((l) => l.retentionHt);
+  const released = Math.min(po.retentionReleasedHt ?? 0, retained);
+  const releasedPaid = po.retentionPaidOn ? released : 0;
+  const paid = round2(sum((l) => l.net, "paye") + releasedPaid);
+  const approved = round2(sum((l) => l.net, "valide") + released); // validé par le client ou libéré, payé ou non
+  const final = lines.find((l) => l.isFinal) ?? null;
   return {
-    contract, lines, billed,
+    contract, lines, billed, final,
+    retentionHeld: round2(retained - released), retentionReleased: released, retentionReleasedPaid: releasedPaid,
     billedPct: contract.current > 0 ? (billed / contract.current) * 100 : 0,
     retention: sum((l) => l.retentionHt), prorata: sum((l) => l.prorataHt), advance: sum((l) => l.advanceHt), penalties: sum((l) => l.penaltiesHt),
     netTotal: sum((l) => l.net), approved, paid,
     toPay: round2(approved - paid), // validé, en attente de paiement
     pending: round2(sum((l) => l.net) - approved), // reçu ou vérifié, pas encore validé
-    remaining: round2(contract.current - billed), // reste à décompter
+    // Reste à décompter ; après le décompte définitif, c'est l'écart entre le marché et les travaux réellement réalisés.
+    remaining: round2(contract.current - billed),
   };
 }
 
@@ -76,3 +86,63 @@ const DH0 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
 /** « 1 234 567,00 » — espaces insécables remplacés pour un affichage stable. */
 export const dh = (n: number, cents = true) => (cents ? DH : DH0).format(n).replace(/[  ]/g, " ");
 export const ttc = (ht: number, vatRate: number) => round2(ht * (1 + vatRate / 100));
+
+// ---------------------------------------------------------------- Bordereau de prix et quantités
+export type PoLine = { id: string; sort: number; ref: string | null; label: string; unit: string | null; qty: number; unitPrice: number };
+export const lineAmount = (qty: number, unitPrice: number) => round2(qty * unitPrice);
+export const linesTotal = (lines: PoLine[]) => round2(lines.reduce((n, l) => n + lineAmount(l.qty, l.unitPrice), 0));
+
+/** Détail d'un décompte par ligne : quantités et montants du marché, du cumul, des décomptes précédents et de la période. */
+export function quantityDetail(lines: PoLine[], cumulative: Map<string, number>, previous: Map<string, number>) {
+  return [...lines].sort((a, b) => a.sort - b.sort).map((l) => {
+    const cum = cumulative.get(l.id) ?? 0, prev = previous.get(l.id) ?? 0;
+    return {
+      ...l, marketAmount: lineAmount(l.qty, l.unitPrice), cumQty: cum, prevQty: prev, periodQty: Math.round((cum - prev) * 1000) / 1000,
+      cumAmount: lineAmount(cum, l.unitPrice), prevAmount: lineAmount(prev, l.unitPrice), periodAmount: round2(lineAmount(cum, l.unitPrice) - lineAmount(prev, l.unitPrice)),
+      progressPct: l.qty > 0 ? (cum / l.qty) * 100 : 0, over: cum > l.qty + 1e-9, // dépassement de la quantité du marché
+    };
+  });
+}
+
+/** Nombre saisi à la française ou à l'anglaise : « 1 234,50 », « 1234.5 », « 1.234,50 ». Null si ce n'est pas un nombre. */
+export function parseAmount(raw: string): number | null {
+  let v = raw.replace(/[\s\u00a0\u202f]/g, "").replace(/(DH|MAD|dhs?)$/i, "");
+  if (!v || !/^-?[\d.,]+$/.test(v)) return null;
+  if (v.includes(",") && v.includes(".")) v = v.lastIndexOf(",") > v.lastIndexOf(".") ? v.replace(/\./g, "").replace(",", ".") : v.replace(/,/g, "");
+  else if (v.includes(",")) v = v.replace(",", ".");
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Lit un bordereau collé depuis Excel (colonnes séparées par des tabulations ou des points-virgules).
+ * Colonnes reconnues : N° ; Désignation ; Unité ; Quantité ; Prix unitaire — le N° et l'unité sont facultatifs,
+ * une éventuelle colonne « Montant » à la fin est ignorée. Les lignes sans quantité ni prix (titres, totaux) sont écartées.
+ */
+export function parseBordereau(text: string): { lines: Omit<PoLine, "id" | "sort">[]; skipped: number } {
+  const lines: Omit<PoLine, "id" | "sort">[] = [];
+  let skipped = 0;
+  for (const raw of text.split(/\r?\n/)) {
+    if (!raw.trim()) continue;
+    const cells = raw.split(raw.includes("\t") ? "\t" : ";").map((c) => c.trim());
+    // Les deux premiers nombres rencontrés en fin de ligne sont la quantité et le prix unitaire.
+    const numeric = cells.map((c, i) => ({ i, n: parseAmount(c) })).filter((x) => x.n !== null && x.i > 0);
+    const text_ = cells.map((c, i) => ({ i, c })).filter((x) => x.c && parseAmount(x.c) === null);
+    if (numeric.length < 2 || !text_.length) { skipped++; continue; }
+    const [q, p] = numeric;
+    const before = text_.filter((x) => x.i < q.i);
+    if (!before.length) { skipped++; continue; }
+    // Désignation : la cellule de texte la plus longue avant la quantité ; unité : un texte court juste avant la quantité.
+    const label = before.reduce((a, b) => (b.c.length > a.c.length ? b : a));
+    const unit = before.find((x) => x.i > label.i && x.c.length <= 8)?.c ?? null;
+    const ref = cells[0] && cells[0] !== label.c && cells[0].length <= 12 ? cells[0] : null;
+    lines.push({ ref, label: label.c.slice(0, 400), unit, qty: q.n!, unitPrice: round2(p.n!) });
+  }
+  return { lines, skipped };
+}
+
+/** Valeur d'une cellule CSV pour Excel en français : point-virgule comme séparateur, virgule décimale. */
+export function csv(rows: (string | number | null)[][]): string {
+  const cell = (v: string | number | null) => v == null ? "" : typeof v === "number" ? String(v).replace(".", ",") : /[";\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+  return "\ufeff" + rows.map((r) => r.map(cell).join(";")).join("\r\n") + "\r\n";
+}
