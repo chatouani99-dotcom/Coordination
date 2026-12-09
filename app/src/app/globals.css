@@ -50,3 +50,26 @@ body { color: var(--color-ink); font-family: var(--font-sans); font-size: 15px; 
   /* En-têtes de colonnes des tableaux de données. */
   .th { @apply bg-sunk px-2.5 py-1.5 text-[11.5px] font-bold tracking-[.06em] text-muted uppercase; }
 }
+
+/* Action en cours : le bouton touché tourne, le formulaire ne répond plus à un second toucher. */
+form[data-busy] button, form[data-busy] input[type="submit"] { pointer-events: none; }
+form[data-busy] { cursor: progress; }
+form[data-busy] button:not([aria-busy="true"]) { opacity: .55; }
+[aria-busy="true"] { position: relative; color: transparent !important; }
+[aria-busy="true"] > * { visibility: hidden; }
+[aria-busy="true"]::after {
+  content: ""; position: absolute; inset: 0; margin: auto; width: 1.05rem; height: 1.05rem; border-radius: 9999px;
+  border: 2px solid var(--color-muted); border-top-color: transparent; animation: spin .6s linear infinite;
+}
+.btn-primary[aria-busy="true"]::after { border-color: #fff; border-top-color: transparent; }
+@keyframes spin { to { transform: rotate(360deg); } }
+/* Fine barre sous l'en-tête pendant qu'une action s'enregistre. */
+.working-bar { position: fixed; inset-inline: 0; top: 0; z-index: 70; height: 3px; pointer-events: none; opacity: 0; background: linear-gradient(90deg, transparent, #fff, transparent); background-size: 40% 100%; background-repeat: no-repeat; }
+html[data-working] .working-bar { opacity: 1; animation: working 1s linear infinite; background-color: color-mix(in srgb, var(--color-brand) 55%, #fff); }
+@keyframes working { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+.toast { animation: toast-in .18s ease-out; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .toast, [aria-busy="true"]::after, html[data-working] .working-bar { animation-duration: 1.5s; } }
+/* Champ de fichier : le bouton du navigateur prend l'allure des boutons de l'application. */
+input[type="file"].field { padding: .35rem; font-size: .8125rem; color: var(--color-muted); }
+input[type="file"].field::file-selector-button { margin-inline-end: .6rem; border: 1px solid var(--color-line); border-radius: .5rem; background: var(--color-sunk); padding: .4rem .7rem; font: inherit; font-weight: 600; color: var(--color-ink); cursor: pointer; }

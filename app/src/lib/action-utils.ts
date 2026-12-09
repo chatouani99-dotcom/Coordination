@@ -1,3 +1,5 @@
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db";
 import { auditEvents } from "@/db/schema";
@@ -18,4 +20,31 @@ export function allow(ok: boolean): asserts ok { if (!ok) throw new Forbidden("A
 
 export async function audit(actorId: string, projectId: string | null, entity: string, entityId: string, action: string, payload?: unknown) {
   await db.insert(auditEvents).values({ actorId, projectId, entity, entityId, action, data: payload ?? null });
+}
+
+/**
+ * Sur l'hébergement, le serveur n'écoute pas sur le port qu'il annonce : après une action, Next ne parvient pas à
+ * se rappeler lui-même pour préparer la page suivante. On lui indique l'adresse publique du site.
+ */
+export function siteOrigin() {
+  const site = process.env.APP_URL;
+  if (process.env.NODE_ENV === "production" && site?.startsWith("https://")) process.env.__NEXT_PRIVATE_ORIGIN = site.replace(/\/$/, "");
+}
+
+export type FlashKind = "saved" | "created" | "deleted" | "sent" | "error" | "gone";
+/** Message bref affiché une fois à l'écran après une action (« Enregistré », « Supprimé »…). */
+export async function flash(kind: FlashKind) {
+  siteOrigin();
+  (await cookies()).set("cpc_flash", `${kind}.${Date.now().toString(36)}`, { path: "/", maxAge: 30, sameSite: "lax" });
+}
+
+/**
+ * L'élément visé n'existe plus (déjà supprimé, ou bouton touché deux fois) : pas d'erreur,
+ * on revient à la page d'où l'on vient, qui s'affiche à jour, avec un mot d'explication.
+ */
+export async function gone(): Promise<never> {
+  await flash("gone");
+  let back = "/";
+  try { const ref = (await headers()).get("referer"); if (ref) { const u = new URL(ref); back = u.pathname + u.search; } } catch { /* adresse illisible : accueil */ }
+  redirect(back);
 }

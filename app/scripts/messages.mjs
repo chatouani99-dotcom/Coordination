@@ -615,7 +615,7 @@ const M8 = {
     tabFinances: ["Finances", "Finances", "المالية"],
     finToPay: ["{amount} à payer", "{amount} to pay", "{amount} للأداء"],
     finBilled: ["décompté", "billed", "محتسب"],
-    finEmpty: ["aucun bon de commande", "no purchase order", "لا يوجد سند طلب"],
+    finEmpty: ["à saisir", "to enter", "لا يوجد سند طلب"],
   },
   dash: {
     finTitle: ["Finances", "Finances", "المالية"],
@@ -784,6 +784,22 @@ const M9 = { common: {
   next: ["Photo suivante", "Next photo", "الصورة التالية"],
 } };
 for (const [ns, keys] of Object.entries(M9)) M[ns] = { ...(M[ns] ?? {}), ...keys };
+const M11 = {
+  flash: {
+    saved: ["Enregistré", "Saved", "تم الحفظ"], created: ["Ajouté", "Added", "تمت الإضافة"], deleted: ["Supprimé", "Deleted", "تم الحذف"], sent: ["Envoyé", "Sent", "تم الإرسال"],
+    error: ["Non enregistré — voir le message", "Not saved — see the message", "لم يُحفظ — انظر الرسالة"],
+    gone: ["Déjà fait ou supprimé — page mise à jour", "Already done or deleted — page refreshed", "تم مسبقا أو حُذف — حُدّثت الصفحة"],
+    working: ["Enregistrement…", "Saving…", "جار الحفظ…"],
+  },
+  err: {
+    title: ["Un problème est survenu", "Something went wrong", "حدث خلل"],
+    text: ["L'action n'a peut-être pas été enregistrée. Rechargez la page pour voir l'état réel, puis recommencez si besoin.", "The action may not have been saved. Reload the page to see the actual state, then try again if needed.", "ربما لم يُحفظ الإجراء. أعد تحميل الصفحة لرؤية الوضع الحالي ثم أعد المحاولة عند الحاجة."],
+    reload: ["Recharger la page", "Reload the page", "إعادة تحميل الصفحة"], home: ["Retour aux sites", "Back to sites", "العودة إلى المواقع"],
+    notFoundTitle: ["Page introuvable", "Page not found", "الصفحة غير موجودة"],
+    notFoundText: ["Cette page n'existe pas, ou vous n'y avez pas accès.", "This page does not exist, or you do not have access to it.", "هذه الصفحة غير موجودة أو لا تملك حق الولوج إليها."],
+  },
+};
+for (const [ns, keys] of Object.entries(M11)) M[ns] = { ...(M[ns] ?? {}), ...keys };
 for (const [ns, keys] of Object.entries(M10)) M[ns] = { ...(M[ns] ?? {}), ...keys };
 
 ["fr", "en", "ar"].forEach((locale, i) => {

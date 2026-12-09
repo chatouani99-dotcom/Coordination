@@ -173,7 +173,7 @@
     "tabFinances": "Finances",
     "finToPay": "{amount} à payer",
     "finBilled": "décompté",
-    "finEmpty": "aucun bon de commande"
+    "finEmpty": "à saisir"
   },
   "dossier": {
     "none": "Aucun dossier ne vous concerne sur ce site.",
@@ -679,5 +679,22 @@
     "retDate": "Libérée le",
     "retPaidDate": "Payée le",
     "retHint": "Une fois libérée, la retenue passe dans « à payer » ; avec une date de paiement, dans « payé ». Mettez 0 pour annuler."
+  },
+  "flash": {
+    "saved": "Enregistré",
+    "created": "Ajouté",
+    "deleted": "Supprimé",
+    "sent": "Envoyé",
+    "error": "Non enregistré — voir le message",
+    "gone": "Déjà fait ou supprimé — page mise à jour",
+    "working": "Enregistrement…"
+  },
+  "err": {
+    "title": "Un problème est survenu",
+    "text": "L'action n'a peut-être pas été enregistrée. Rechargez la page pour voir l'état réel, puis recommencez si besoin.",
+    "reload": "Recharger la page",
+    "home": "Retour aux sites",
+    "notFoundTitle": "Page introuvable",
+    "notFoundText": "Cette page n'existe pas, ou vous n'y avez pas accès."
   }
 }

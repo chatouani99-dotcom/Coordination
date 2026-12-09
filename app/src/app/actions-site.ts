@@ -11,7 +11,7 @@ import {
   type DocCategory,
 } from "@/db/schema";
 import { loadProject, requireUser, type CurrentUser } from "@/lib/auth";
-import { allow, audit, data, optDate, optId, optStr, str } from "@/lib/action-utils";
+import { allow, audit, data, flash, gone, optDate, optId, optStr, str } from "@/lib/action-utils";
 import { projectPeople } from "@/lib/audience";
 import { newId } from "@/lib/crypto";
 import { meetingIcs } from "@/lib/ics";
@@ -58,6 +58,7 @@ export async function createReserve(fd: FormData) {
     text: `Bonjour ${p.fullName},\n\nUne réserve vous est affectée sur ${loaded.project.name} (${lot.name}).\n\n${v.title}${v.description ? `\n${v.description}` : ""}${v.zone ? `\nZone : ${v.zone}` : ""}\nGravité : ${v.severity}${v.dueDate ? `\nÀ lever avant le ${fmtDate(v.dueDate)}` : ""}\n\n${appUrl(`/sites/${v.projectId}/reserves`)}${SIGNATURE}`,
   })));
   revalidatePath(`/sites/${v.projectId}`, "layout");
+  await flash("created");
   redirect(`/sites/${v.projectId}/reserves`);
 }
 
@@ -65,6 +66,7 @@ export async function moveReserve(fd: FormData) {
   const user = await requireUser();
   const v = z.object({ reserveId: z.string().uuid(), to: z.enum(RESERVE_STATUS), comment: optStr(2000) }).parse(data(fd));
   const [r] = await db.select().from(reserves).where(eq(reserves.id, v.reserveId)).limit(1);
+  if (!r) return gone();
   const loaded = r && (await loadProject(user, r.projectId));
   const [lot] = r ? await db.select().from(lots).where(eq(lots.id, r.lotId)).limit(1) : [];
   allow(!!loaded && !!lot && P.canMoveReserve(user, loaded.ctx, lot, r.status, v.to));
@@ -75,6 +77,7 @@ export async function moveReserve(fd: FormData) {
   try { await attach(user, r.projectId, "reserve", r.id, formFiles(fd, "photos")); }
   catch (e) { if (!(e instanceof UploadError)) throw e; }
   revalidatePath(`/sites/${r.projectId}`, "layout");
+  await flash("saved");
 }
 
 export async function updateReserve(fd: FormData) {
@@ -84,24 +87,28 @@ export async function updateReserve(fd: FormData) {
     severity: z.enum(SEVERITIES), dueDate: optDate,
   }).parse(data(fd));
   const [r] = await db.select().from(reserves).where(eq(reserves.id, v.reserveId)).limit(1);
+  if (!r) return gone();
   const loaded = r && (await loadProject(user, r.projectId));
   const [lot] = r ? await db.select().from(lots).where(and(eq(lots.id, v.lotId), eq(lots.projectId, r.projectId))).limit(1) : [];
   allow(!!loaded && !!lot && P.canEditReserve(user, loaded.ctx));
   const { reserveId, ...patch } = v;
   await db.update(reserves).set(patch).where(eq(reserves.id, reserveId));
   revalidatePath(`/sites/${r.projectId}/reserves`);
+  await flash("saved");
 }
 
 export async function deleteReserve(fd: FormData) {
   const user = await requireUser();
   const reserveId = z.string().uuid().parse(fd.get("reserveId"));
   const [r] = await db.select().from(reserves).where(eq(reserves.id, reserveId)).limit(1);
+  if (!r) return gone();
   const loaded = r && (await loadProject(user, r.projectId));
   allow(!!loaded && P.canEditReserve(user, loaded.ctx));
   await db.delete(reserves).where(eq(reserves.id, reserveId));
   await db.delete(documents).where(and(eq(documents.entityType, "reserve"), eq(documents.entityId, reserveId)));
   await audit(user.userId, r.projectId, "reserve", reserveId, "delete", { title: r.title, status: r.status });
   revalidatePath(`/sites/${r.projectId}`, "layout");
+  await flash("deleted");
 }
 
 // ---------------------------------------------------------------- Documents
@@ -124,7 +131,7 @@ export async function uploadDocument(fd: FormData) {
   // Une pièce de dossier doit désigner son dossier : c'est lui qui règle qui la voit.
   allow(!!loaded && (v.category !== "dossier" || !!dossier) && P.canUploadDocument(user, loaded.ctx, { category: v.category, dossier }));
   const files = formFiles(fd, "file");
-  if (!files.length) redirect(`/sites/${v.projectId}/documents?erreur=fichier`);
+  if (!files.length) { await flash("error"); redirect(`/sites/${v.projectId}/documents?erreur=fichier`); }
   try {
     for (const file of files) {
       const stored = await storeFile(v.projectId, file);
@@ -136,10 +143,11 @@ export async function uploadDocument(fd: FormData) {
       await db.insert(documentVersions).values({ id: newId(), documentId, indice: v.indice, note: v.note, uploadedBy: user.userId, ...stored });
     }
   } catch (e) {
-    if (e instanceof UploadError) redirect(`/sites/${v.projectId}/documents?erreur=${e.message}`);
+    if (e instanceof UploadError) { await flash("error"); redirect(`/sites/${v.projectId}/documents?erreur=${e.message}`); }
     throw e;
   }
   revalidatePath(`/sites/${v.projectId}/documents`);
+  await flash("created");
   redirect(`/sites/${v.projectId}/documents#${v.category}`);
 }
 
@@ -148,16 +156,17 @@ export async function addDocumentVersion(fd: FormData) {
   const user = await requireUser();
   const v = z.object({ documentId: z.string().uuid(), indice: optStr(10), note: optStr(2000) }).parse(data(fd));
   const [doc] = await db.select().from(documents).where(eq(documents.id, v.documentId)).limit(1);
+  if (!doc) return gone();
   const loaded = doc && (await loadProject(user, doc.projectId));
   const dossier = doc ? await dossierCtx(doc.dossierId, doc.projectId) : null;
   allow(!!loaded && P.canUploadDocument(user, loaded.ctx, { category: doc.category, dossier }));
   const [file] = formFiles(fd, "file");
-  if (!file) redirect(`/sites/${doc.projectId}/documents?erreur=fichier`);
+  if (!file) { await flash("error"); redirect(`/sites/${doc.projectId}/documents?erreur=fichier`); }
   try {
     const stored = await storeFile(doc.projectId, file);
     await db.insert(documentVersions).values({ id: newId(), documentId: doc.id, indice: v.indice, note: v.note, uploadedBy: user.userId, ...stored });
   } catch (e) {
-    if (e instanceof UploadError) redirect(`/sites/${doc.projectId}/documents?erreur=${e.message}`);
+    if (e instanceof UploadError) { await flash("error"); redirect(`/sites/${doc.projectId}/documents?erreur=${e.message}`); }
     throw e;
   }
   if (NOTIFY_ON_VERSION.includes(doc.category)) {
@@ -169,18 +178,21 @@ export async function addDocumentVersion(fd: FormData) {
     })));
   }
   revalidatePath(`/sites/${doc.projectId}/documents`);
+  await flash("created");
 }
 
 export async function deleteDocument(fd: FormData) {
   const user = await requireUser();
   const documentId = z.string().uuid().parse(fd.get("documentId"));
   const [doc] = await db.select().from(documents).where(eq(documents.id, documentId)).limit(1);
+  if (!doc) return gone();
   const loaded = doc && (await loadProject(user, doc.projectId));
   // Le pilotage supprime tout ; chacun peut retirer ce qu'il a lui-même déposé.
   allow(!!loaded && (P.isStaff(user, loaded.ctx) || doc.createdBy === user.userId));
   await db.delete(documents).where(eq(documents.id, documentId));
   await audit(user.userId, doc.projectId, "document", documentId, "delete", { title: doc.title, category: doc.category });
   revalidatePath(`/sites/${doc.projectId}`, "layout");
+  await flash("deleted");
 }
 
 // ---------------------------------------------------------------- Réunions
@@ -245,11 +257,13 @@ export async function saveMeeting(fd: FormData) {
     text: invitationText(p.name, loaded.project.name, fields, moved ? "La réunion suivante a été déplacée. Nouvel horaire :" : "Vous êtes invité(e) à la réunion suivante :"),
   })));
   revalidatePath(`/sites/${v.projectId}`, "layout");
+  await flash("saved");
   redirect(`/sites/${v.projectId}/reunions/${meetingId}`);
 }
 
 async function loadMeeting(user: CurrentUser, meetingId: string) {
   const [m] = await db.select().from(meetings).where(eq(meetings.id, meetingId)).limit(1);
+  if (!m) return gone();
   const loaded = m && (await loadProject(user, m.projectId));
   allow(!!loaded && P.canManageMeetings(user, loaded.ctx));
   return { m, project: loaded.project };
@@ -266,6 +280,7 @@ export async function cancelMeeting(fd: FormData) {
     text: `Bonjour ${p.name},\n\nLa réunion « ${m.title} » prévue le ${longDateTime(m.startsAt)} sur ${project.name} est annulée.${SIGNATURE}`,
   })));
   revalidatePath(`/sites/${m.projectId}`, "layout");
+  await flash("saved");
 }
 
 /** Compte rendu : présences, points abordés (général et par lot), passage à l'état « tenue ». */
@@ -285,6 +300,7 @@ export async function saveMinutes(fd: FormData) {
   try { await attach(user, m.projectId, "reunion", m.id, formFiles(fd, "photos")); }
   catch (e) { if (!(e instanceof UploadError)) throw e; }
   revalidatePath(`/sites/${m.projectId}`, "layout");
+  await flash("saved");
 }
 
 export async function saveMeetingAction(fd: FormData) {
@@ -295,17 +311,19 @@ export async function saveMeetingAction(fd: FormData) {
   const { m } = await loadMeeting(user, v.meetingId);
   await db.insert(meetingActions).values({ id: newId(), projectId: m.projectId, ...v });
   revalidatePath(`/sites/${m.projectId}`, "layout");
+  await flash("saved");
 }
 
 export async function toggleMeetingAction(fd: FormData) {
   const user = await requireUser();
   const actionId = z.string().uuid().parse(fd.get("actionId"));
   const [a] = await db.select().from(meetingActions).where(eq(meetingActions.id, actionId)).limit(1);
-  allow(!!a);
+  if (!a) return gone();
   await loadMeeting(user, a.meetingId);
   if (fd.get("delete") === "1") await db.delete(meetingActions).where(eq(meetingActions.id, actionId));
   else await db.update(meetingActions).set({ done: !a.done, doneAt: a.done ? null : new Date() }).where(eq(meetingActions.id, actionId));
   revalidatePath(`/sites/${a.projectId}`, "layout");
+  await flash("saved");
 }
 
 /** Diffuse le compte rendu aux participants : texte complet dans l'e-mail, pour ceux qui n'ont pas de compte. */
@@ -320,6 +338,7 @@ export async function sendMinutes(fd: FormData) {
     text: `Bonjour ${p.name},\n\nVoici le compte rendu de la réunion.\n\n${text}\n\nVersion PDF : ${appUrl(`/sites/${m.projectId}/reunions/${m.id}/compte-rendu.pdf`)}${SIGNATURE}`,
   })));
   await audit(user.userId, m.projectId, "meeting", m.id, "send_minutes", { recipients: parts.filter((p) => p.email).length });
+  await flash("sent");
   redirect(`/sites/${m.projectId}/reunions/${m.id}?diffuse=${parts.filter((p) => p.email).length}`);
 }
 
@@ -346,6 +365,7 @@ export async function saveLog(fd: FormData) {
   try { await attach(user, v.projectId, "journal", logId, formFiles(fd, "photos")); }
   catch (e) { if (!(e instanceof UploadError)) throw e; }
   revalidatePath(`/sites/${v.projectId}`, "layout");
+  await flash("saved");
   redirect(`/sites/${v.projectId}/journal`);
 }
 
@@ -353,10 +373,12 @@ export async function deleteLog(fd: FormData) {
   const user = await requireUser();
   const logId = z.string().uuid().parse(fd.get("logId"));
   const [g] = await db.select().from(dailyLogs).where(eq(dailyLogs.id, logId)).limit(1);
+  if (!g) return gone();
   const loaded = g && (await loadProject(user, g.projectId));
   allow(!!loaded && P.canEditJournal(user, loaded.ctx));
   await db.delete(dailyLogs).where(eq(dailyLogs.id, logId));
   await db.delete(documents).where(and(eq(documents.entityType, "journal"), eq(documents.entityId, logId)));
   await audit(user.userId, g.projectId, "daily_log", logId, "delete", { logDate: g.logDate });
   revalidatePath(`/sites/${g.projectId}/journal`);
+  await flash("deleted");
 }

@@ -101,8 +101,9 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         ))}
       </div>
       {uploadCats.length > 0 && (
-        <form action={uploadDocument} className="card order-1 space-y-3 p-4 lg:sticky lg:top-20 lg:order-2">
-          <h2 className="font-bold">{t("upload")}</h2>
+        <details className="card order-1 lg:sticky lg:top-20 lg:order-2" open={!!erreur}>
+          <summary className="cursor-pointer p-4 text-sm font-semibold text-brand">+ {t("upload")}</summary>
+          <form action={uploadDocument} className="space-y-3 px-4 pb-4">
           <input type="hidden" name="projectId" value={id} />
           <div><label className="label" htmlFor="category">{t("category")}</label>
             <select className="field" id="category" name="category" defaultValue={uploadCats[0]}>{uploadCats.map((c) => <option key={c} value={c}>{tk(c)}</option>)}</select></div>
@@ -121,6 +122,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           <button className="btn btn-primary w-full">{t("send")}</button>
           <p className="text-[13px] text-muted">{t("limits")}</p>
         </form>
+        </details>
       )}
     </div>
   );

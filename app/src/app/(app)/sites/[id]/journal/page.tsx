@@ -37,9 +37,10 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[24rem_1fr]">
       {editable && (
-        <form action={saveLog} className="card space-y-3 p-4">
+        <details className="card" open={!!jour}>
+          <summary className="cursor-pointer p-4 text-sm font-semibold text-brand">{current ? "" : "+ "}{current ? t("editVisit") : t("newVisit")}</summary>
+          <form action={saveLog} className="space-y-3 px-4 pb-4">
           <input type="hidden" name="projectId" value={id} />
-          <h2 className="font-bold">{current ? t("editVisit") : t("newVisit")}</h2>
           <div><label className="label" htmlFor="logDate">{t("date")}</label><input className="field" id="logDate" type="date" name="logDate" defaultValue={day} max={today()} required /></div>
           <div>
             <div className="label">{t("companies")}</div>
@@ -63,6 +64,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             <button className="btn btn-primary">{tc("save")}</button>
           </div>
         </form>
+        </details>
       )}
       <div className={`space-y-3 ${editable ? "" : "lg:col-span-2"}`}>
         {logs.length === 0 && <div className="rounded-xl border border-dashed border-line p-8 text-center text-muted">{t("empty")}</div>}

@@ -76,7 +76,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         </details>
       )}
       <nav className="flex flex-wrap gap-1.5">
-        {FILTERS.map((f) => (
+        {FILTERS.filter((f) => f === filter || f === "actives" || f === "toutes" || count(f) > 0).map((f) => (
           <Link key={f} href={`?etat=${f}${sp.lot ? `&lot=${sp.lot}` : ""}`} className={`rounded-full border px-3 py-1 text-[13px] font-semibold ${filter === f ? "border-ink bg-ink text-white" : "border-line bg-surface text-muted hover:text-ink"}`}>
             {t(`filter_${f}`)} <span className="num opacity-70">{count(f)}</span>
           </Link>

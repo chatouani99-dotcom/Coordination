@@ -31,8 +31,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
       )}
       {sp.erreur === "email" && <p role="alert" className="rounded-lg bg-crit-soft px-3 py-2 text-sm text-crit">{t("emailTaken")}</p>}
       <div className="grid items-start gap-4 lg:grid-cols-2">
-        <form action={createOrganization} className="card space-y-3 p-4">
-          <h2 className="font-bold">{t("newOrg")}</h2>
+        <details className="card">
+          <summary className="cursor-pointer p-4 text-sm font-semibold text-brand">+ {t("newOrg")}</summary>
+          <form action={createOrganization} className="space-y-3 px-4 pb-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <div><label className="label">{t("orgName")}</label><input className="field" name="name" required minLength={2} /></div>
             <div><label className="label">{t("orgType")}</label><select className="field" name="type" defaultValue="entreprise">{orgTypes.map((x) => <option key={x} value={x}>{to(x)}</option>)}</select></div>
@@ -42,8 +43,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
           </div>
           <button className="btn btn-primary">{t("createOrg")}</button>
         </form>
-        <form action={createUser} className="card space-y-3 p-4">
-          <h2 className="font-bold">{t("newUser")}</h2>
+        </details>
+        <details className="card" open={sp.erreur === "email"}>
+          <summary className="cursor-pointer p-4 text-sm font-semibold text-brand">+ {t("newUser")}</summary>
+          <form action={createUser} className="space-y-3 px-4 pb-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <div><label className="label">{t("fullName")}</label><input className="field" name="fullName" required minLength={2} /></div>
             <div><label className="label">{t("email")}</label><input className="field" type="email" name="email" required dir="ltr" /></div>
@@ -60,6 +63,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
           </div>
           <button className="btn btn-primary">{t("createUser")}</button>
         </form>
+        </details>
       </div>
       <section className="card divide-y divide-line">
         {orgs.map((o) => {

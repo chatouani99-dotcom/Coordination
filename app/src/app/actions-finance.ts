@@ -10,7 +10,7 @@ import {
   type DocCategory,
 } from "@/db/schema";
 import { loadProject, requireUser, type CurrentUser } from "@/lib/auth";
-import { allow, audit, data, optDate, optId, optStr, str } from "@/lib/action-utils";
+import { allow, audit, data, flash, gone, optDate, optId, optStr, str } from "@/lib/action-utils";
 import { newId } from "@/lib/crypto";
 import { linesTotal, nextStatus, parseAmount, parseBordereau, prevStatus, round2, statementLines as computeLines, suggestedDeductions } from "@/lib/finance";
 import { canEditFinances } from "@/lib/policy";
@@ -67,12 +67,13 @@ export async function savePo(fd: FormData) {
   await attach(user, projectId, "bc", poId, formFiles(fd, "files"), "marche");
   await audit(user.userId, projectId, "purchase_order", poId, given ? "update" : "create", { orgId: v.orgId, amountHt: v.amountHt });
   revalidatePath(`/sites/${projectId}`, "layout");
+  await flash("saved");
   redirect(home(projectId, poId));
 }
 
 async function loadPo(user: CurrentUser, poId: string) {
   const [po] = await db.select().from(purchaseOrders).where(eq(purchaseOrders.id, poId)).limit(1);
-  allow(!!po);
+  if (!po) return gone();
   await staffOnly(user, po.projectId);
   return po;
 }
@@ -87,6 +88,7 @@ export async function deletePo(fd: FormData) {
   }
   await audit(user.userId, po.projectId, "purchase_order", po.id, "delete", { number: po.number, amountHt: po.amountHt, statements: sts.length });
   revalidatePath(`/sites/${po.projectId}`, "layout");
+  await flash("deleted");
   redirect(home(po.projectId));
 }
 
@@ -125,6 +127,7 @@ export async function importLines(fd: FormData) {
   await syncPo(po.id);
   await audit(user.userId, po.projectId, "purchase_order", po.id, "lines_import", { added: kept.length, skipped });
   revalidatePath(`/sites/${po.projectId}`, "layout");
+  await flash("created");
   redirect(`/sites/${po.projectId}/finances?importe=${kept.length}&ignore=${skipped}#${po.id}`);
 }
 
@@ -153,6 +156,7 @@ export async function saveLines(fd: FormData) {
   await syncPo(po.id);
   await audit(user.userId, po.projectId, "purchase_order", po.id, "lines_update", { removed, added: added.label ? 1 : 0 });
   revalidatePath(`/sites/${po.projectId}`, "layout");
+  await flash("saved");
   redirect(home(po.projectId, po.id));
 }
 
@@ -169,6 +173,7 @@ export async function saveRetention(fd: FormData) {
   await db.update(purchaseOrders).set(fields).where(eq(purchaseOrders.id, po.id));
   await audit(user.userId, po.projectId, "purchase_order", po.id, "retention", fields);
   revalidatePath(`/sites/${po.projectId}`, "layout");
+  await flash("saved");
   redirect(home(po.projectId, po.id));
 }
 
@@ -185,6 +190,7 @@ export async function saveAmendment(fd: FormData) {
   else await db.insert(amendments).values({ id: newId(), poId, projectId: po.projectId, ...fields });
   await audit(user.userId, po.projectId, "amendment", amendmentId ?? poId, amendmentId ? "update" : "create", fields);
   revalidatePath(`/sites/${po.projectId}`, "layout");
+  await flash("saved");
   redirect(home(po.projectId, poId));
 }
 
@@ -192,11 +198,12 @@ export async function deleteAmendment(fd: FormData) {
   const user = await requireUser();
   const amendmentId = z.string().uuid().parse(fd.get("amendmentId"));
   const [a] = await db.select().from(amendments).where(eq(amendments.id, amendmentId)).limit(1);
-  allow(!!a);
+  if (!a) return gone();
   const po = await loadPo(user, a.poId);
   await db.delete(amendments).where(eq(amendments.id, amendmentId));
   await audit(user.userId, po.projectId, "amendment", amendmentId, "delete", { object: a.object, amountHt: a.amountHt });
   revalidatePath(`/sites/${po.projectId}`, "layout");
+  await flash("deleted");
   redirect(home(po.projectId, po.id));
 }
 
@@ -211,11 +218,11 @@ export async function saveStatement(fd: FormData) {
   const existing = await db.select().from(statements).where(eq(statements.poId, po.id));
   const current = v.statementId ? existing.find((s) => s.id === v.statementId) : null;
   allow(!v.statementId || !!current);
-  const back = (code: string) => redirect(`/sites/${po.projectId}/finances?erreur=${code}#${po.id}`);
+  const back = async (code: string): Promise<never> => { await flash("error"); redirect(`/sites/${po.projectId}/finances?erreur=${code}#${po.id}`); };
   // Après le décompte définitif, le marché est soldé : plus de nouveau décompte. Et le définitif est forcément le dernier.
   const lastNumber = Math.max(0, ...existing.map((s) => s.number));
-  if (!current && existing.some((s) => s.isFinal)) back("solde");
-  if (v.isFinal === "on" && current && current.number < lastNumber) back("final");
+  if (!current && existing.some((s) => s.isFinal)) return back("solde");
+  if (v.isFinal === "on" && current && current.number < lastNumber) return back("final");
   // Avec un bordereau, le cumul se calcule : quantités cumulées × prix unitaires, plus les travaux hors bordereau.
   const bordereau = await db.select().from(poLines).where(eq(poLines.poId, po.id));
   const byQty = bordereau.length > 0 && bordereau.some((l) => fd.has(`q_${l.id}`));
@@ -226,7 +233,7 @@ export async function saveStatement(fd: FormData) {
   // Le cumul ne peut pas reculer par rapport au décompte précédent.
   const before = computeLines(existing.filter((s) => s.id !== v.statementId && (!current || s.number < current.number)));
   const previous = before.at(-1)?.cumulativeHt ?? 0;
-  if (cumulativeHt < previous) back("cumul");
+  if (cumulativeHt < previous) return back("cumul");
   // Retenues laissées vides : calculées d'après les taux du bon de commande.
   const auto = suggestedDeductions(po, cumulativeHt - previous);
   const fields = {
@@ -251,6 +258,7 @@ export async function saveStatement(fd: FormData) {
   await attach(user, po.projectId, "decompte", statementId, formFiles(fd, "files"), "situation");
   await audit(user.userId, po.projectId, "statement", statementId, v.statementId ? "update" : "create", fields);
   revalidatePath(`/sites/${po.projectId}`, "layout");
+  await flash("saved");
   redirect(home(po.projectId, po.id));
 }
 
@@ -259,10 +267,10 @@ export async function moveStatement(fd: FormData) {
   const user = await requireUser();
   const v = z.object({ statementId: z.string().uuid(), direction: z.enum(["next", "prev"]) }).parse(data(fd));
   const [s] = await db.select().from(statements).where(eq(statements.id, v.statementId)).limit(1);
-  allow(!!s);
+  if (!s) return gone();
   const po = await loadPo(user, s.poId);
   const to = v.direction === "next" ? nextStatus(s.status) : prevStatus(s.status);
-  allow(!!to);
+  if (!to) return gone();
   const on = today();
   const stamp = { verifie: "verifiedOn", valide: "validatedOn", facture: "invoicedOn", paye: "paidOn" } as const;
   // En avançant, on date l'étape atteinte ; en reculant, on efface la date de l'étape quittée.
@@ -270,6 +278,7 @@ export async function moveStatement(fd: FormData) {
   await db.update(statements).set({ status: to, statusBy: user.userId, ...patch }).where(eq(statements.id, s.id));
   await audit(user.userId, po.projectId, "statement", s.id, "status", { from: s.status, to });
   revalidatePath(`/sites/${po.projectId}`, "layout");
+  await flash("saved");
   redirect(home(po.projectId, po.id));
 }
 
@@ -277,7 +286,7 @@ export async function deleteStatement(fd: FormData) {
   const user = await requireUser();
   const statementId = z.string().uuid().parse(fd.get("statementId"));
   const [s] = await db.select().from(statements).where(eq(statements.id, statementId)).limit(1);
-  allow(!!s);
+  if (!s) return gone();
   const po = await loadPo(user, s.poId);
   await db.delete(statements).where(eq(statements.id, statementId));
   // Sans décompte définitif, pas de libération de la retenue de garantie.
@@ -285,6 +294,7 @@ export async function deleteStatement(fd: FormData) {
   await db.delete(documents).where(and(eq(documents.entityType, "decompte"), eq(documents.entityId, statementId)));
   await audit(user.userId, po.projectId, "statement", statementId, "delete", { number: s.number, cumulativeHt: s.cumulativeHt, status: s.status });
   revalidatePath(`/sites/${po.projectId}`, "layout");
+  await flash("deleted");
   redirect(home(po.projectId, po.id));
 }
 
@@ -295,6 +305,7 @@ export async function saveExpense(fd: FormData) {
   await staffOnly(user, v.projectId);
   await db.insert(prorataExpenses).values({ id: newId(), createdBy: user.userId, ...v });
   revalidatePath(`/sites/${v.projectId}`, "layout");
+  await flash("saved");
   redirect(home(v.projectId, "prorata"));
 }
 
@@ -302,10 +313,11 @@ export async function deleteExpense(fd: FormData) {
   const user = await requireUser();
   const expenseId = z.string().uuid().parse(fd.get("expenseId"));
   const [e] = await db.select().from(prorataExpenses).where(eq(prorataExpenses.id, expenseId)).limit(1);
-  allow(!!e);
+  if (!e) return gone();
   await staffOnly(user, e.projectId);
   await db.delete(prorataExpenses).where(eq(prorataExpenses.id, expenseId));
   await audit(user.userId, e.projectId, "prorata_expense", expenseId, "delete", { label: e.label, amountHt: e.amountHt });
   revalidatePath(`/sites/${e.projectId}`, "layout");
+  await flash("deleted");
   redirect(home(e.projectId, "prorata"));
 }

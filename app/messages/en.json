@@ -173,7 +173,7 @@
     "tabFinances": "Finances",
     "finToPay": "{amount} to pay",
     "finBilled": "billed",
-    "finEmpty": "no purchase order"
+    "finEmpty": "to enter"
   },
   "dossier": {
     "none": "No file concerns you on this site.",
@@ -679,5 +679,22 @@
     "retDate": "Released on",
     "retPaidDate": "Paid on",
     "retHint": "Once released, the retention counts as “to pay”; with a payment date, as “paid”. Enter 0 to cancel."
+  },
+  "flash": {
+    "saved": "Saved",
+    "created": "Added",
+    "deleted": "Deleted",
+    "sent": "Sent",
+    "error": "Not saved — see the message",
+    "gone": "Already done or deleted — page refreshed",
+    "working": "Saving…"
+  },
+  "err": {
+    "title": "Something went wrong",
+    "text": "The action may not have been saved. Reload the page to see the actual state, then try again if needed.",
+    "reload": "Reload the page",
+    "home": "Back to sites",
+    "notFoundTitle": "Page not found",
+    "notFoundText": "This page does not exist, or you do not have access to it."
   }
 }

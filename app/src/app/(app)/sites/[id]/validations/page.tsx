@@ -58,22 +58,22 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       <h2 className="mt-6 mb-3 text-[19px] font-bold">{t("history")}</h2>
       {done.length === 0 ? <p className="text-muted">{t("noHistory")}</p> : (
         <div className="card overflow-x-auto">
-          <table className="w-full min-w-[640px] border-collapse text-sm">
+          <table className="w-full border-collapse text-sm">
             <thead><tr className="text-start">
               <th className="th text-start">{t("colDate")}</th><th className="th text-start">{t("colTask")}</th>
-              <th className="th text-end">{t("colDeclared")}</th><th className="th text-end">{t("colKept")}</th>
-              <th className="th text-start">{t("colDecision")}</th><th className="th text-start">{t("colBy")}</th>
+              <th className="th hidden text-end sm:table-cell">{t("colDeclared")}</th><th className="th text-end">{t("colKept")}</th>
+              <th className="th text-start">{t("colDecision")}</th><th className="th hidden text-start sm:table-cell">{t("colBy")}</th>
             </tr></thead>
             <tbody>
               {done.map((u) => (
                 <tr key={u.id} className="border-t border-line align-top">
-                  <td className="num px-2.5 py-2 text-[13px] whitespace-nowrap">{shortDateTime(u.reviewedAt ?? u.submittedAt)}</td>
+                  <td className="num px-2.5 py-2 text-[13px] sm:whitespace-nowrap">{shortDateTime(u.reviewedAt ?? u.submittedAt)}</td>
                   <td className="px-2.5 py-2">{taskOf.get(u.taskId)?.title ?? "—"}<div className="text-[13px] text-muted">{where(u.taskId)}</div>{(u.reviewNote || (u.source === "constat" && u.note)) && <div className="text-[13px] text-muted">{u.reviewNote ?? u.note}</div>}</td>
-                  <td className="num px-2.5 py-2 text-end">{u.source === "constat" ? "—" : pct(u.pct)}</td>
+                  <td className="num hidden px-2.5 py-2 text-end sm:table-cell">{u.source === "constat" ? "—" : pct(u.pct)}</td>
                   <td className="num px-2.5 py-2 text-end">{u.status === "rejete" ? "—" : pct(u.keptPct ?? u.pct)}</td>
                   <td className="px-2.5 py-2">{u.status === "rejete" ? <span className="pill bg-crit-soft text-crit">{t("stRejected")}</span>
                     : u.source === "constat" ? <span className="pill bg-info-soft text-info">{t("stConstat")}</span> : <span className="pill bg-ok-soft text-ok">{t("stApproved")}</span>}</td>
-                  <td className="px-2.5 py-2 text-[13px]">{who.get(u.reviewedBy ?? u.submittedBy)}</td>
+                  <td className="hidden px-2.5 py-2 text-[13px] sm:table-cell">{who.get(u.reviewedBy ?? u.submittedBy)}</td>
                 </tr>
               ))}
             </tbody>
