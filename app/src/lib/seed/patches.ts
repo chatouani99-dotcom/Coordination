@@ -1,7 +1,7 @@
 import type { RowDataPacket } from "mysql2";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, gt, isNull, ne } from "drizzle-orm";
 import { db, pool } from "@/db";
-import { lots, organizations, projects, purchaseOrders, tasks, users } from "@/db/schema";
+import { lots, organizations, projects, purchaseOrders, statements, tasks, users } from "@/db/schema";
 import { newId } from "@/lib/crypto";
 
 // Mises à jour de données ponctuelles, appliquées une seule fois chacune (suivi dans app_migrations).
@@ -100,9 +100,26 @@ async function mhamidFinances(): Promise<string> {
   return `${MHAMID_MARCHES.length} marchés saisis, ${created} société(s) créée(s)`;
 }
 
+/**
+ * Le prorata est de 2 % du marché TTC sur tous les sites (règle confirmée par CHATTAL le 10/12/2026).
+ * Les marchés saisis avant cette règle avec un autre taux sont ramenés à 2 %. Les décomptes ne sont pas modifiés :
+ * ceux qui portent encore une déduction de prorata sont seulement signalés.
+ */
+async function prorataTwoPercent(): Promise<string> {
+  const rows = await db.select({ id: purchaseOrders.id, pct: purchaseOrders.proratePct, org: organizations.name, site: projects.code })
+    .from(purchaseOrders).innerJoin(organizations, eq(organizations.id, purchaseOrders.orgId)).innerJoin(projects, eq(projects.id, purchaseOrders.projectId))
+    .where(ne(purchaseOrders.proratePct, 2));
+  for (const r of rows) await db.update(purchaseOrders).set({ proratePct: 2 }).where(eq(purchaseOrders.id, r.id));
+  const sts = await db.select({ n: statements.number, v: statements.prorataHt, org: organizations.name, site: projects.code })
+    .from(statements).innerJoin(purchaseOrders, eq(purchaseOrders.id, statements.poId)).innerJoin(organizations, eq(organizations.id, purchaseOrders.orgId))
+    .innerJoin(projects, eq(projects.id, statements.projectId)).where(gt(statements.prorataHt, 0));
+  return `${rows.length} marché(s) ramené(s) à 2 % [${rows.map((r) => `${r.site} ${r.org} ${r.pct} %`).join(" ; ")}] — décomptes avec prorata déduit : ${sts.length} [${sts.map((x) => `${x.site} ${x.org} n° ${x.n} : ${x.v}`).join(" ; ")}]`;
+}
+
 const PATCHES: [tag: string, run: () => Promise<string>][] = [
   ["data:bouakkaz-planning-2026-12-24", bouakkazPlanning],
   ["data:mhamid-marches-prorata-trc", mhamidFinances],
+  ["data:prorata-2-pourcent", prorataTwoPercent],
 ];
 
 export async function applyDataPatches(): Promise<string[]> {
