@@ -1,7 +1,8 @@
 import type { RowDataPacket } from "mysql2";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { db, pool } from "@/db";
-import { lots, projects, tasks } from "@/db/schema";
+import { lots, organizations, projects, purchaseOrders, tasks, users } from "@/db/schema";
+import { newId } from "@/lib/crypto";
 
 // Mises à jour de données ponctuelles, appliquées une seule fois chacune (suivi dans app_migrations).
 
@@ -62,8 +63,46 @@ async function bouakkazPlanning(): Promise<string> {
   return `${n} tâche(s) planifiée(s)`;
 }
 
+/**
+ * CRFM Mhamid — marchés, compte prorata et TRC, d'après le tableau « Carrefour Market Mhamid prorata et TRC »
+ * transmis par CHATTAL : montants TTC (TVA 20 %), prorata 2 % du TTC par chèque au nom de DIWORK, TRC 4 396,96 DH
+ * à déduire sur les décomptes. [entreprise, spécialité, montant du marché TTC]
+ */
+const MHAMID_MARCHES: [string, string, number][] = [
+  ["DIWORK", "Gros œuvre", 604205.88], ["DIWORK", "Revêtements", 230502.36], ["DIWORK", "Menuiserie bois", 23316],
+  ["AFRIC PLOMB", "Fluides", 1184352], ["ELECTROJACC", "CFO", 566171.86], ["SLS", "CFA", 436399.73], ["FROIDCHEL", "Froid", 1108612.58],
+  ["KHAYE SAID", "Peinture", 91200], ["SMCAP", "Aluminium", 716065.68], ["MOTAB", "Menuiserie métallique", 200500],
+];
+
+async function mhamidFinances(): Promise<string> {
+  const [p] = await db.select().from(projects).where(eq(projects.code, "CRFM-MHAMID")).limit(1);
+  if (!p) return "site introuvable";
+  // Rien n'est écrasé : si des marchés ont déjà été saisis à la main pour ce site, on ne touche à rien.
+  const existing = await db.select({ id: purchaseOrders.id }).from(purchaseOrders).where(eq(purchaseOrders.projectId, p.id)).limit(1);
+  if (existing.length) return "marchés déjà saisis, rien d'ajouté";
+  const [author] = await db.select({ id: users.id }).from(users).innerJoin(organizations, eq(organizations.id, users.orgId))
+    .where(eq(organizations.type, "chattal")).orderBy(asc(users.createdAt)).limit(1);
+  if (!author) return "aucun utilisateur CHATTAL";
+  const orgs = await db.select().from(organizations);
+  const key = (n: string) => n.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const orgId = new Map(orgs.map((o) => [key(o.name), o.id]));
+  let created = 0;
+  for (const [i, [name, trade, ttc]] of MHAMID_MARCHES.entries()) {
+    let id = orgId.get(key(name));
+    if (!id) { id = newId(); await db.insert(organizations).values({ id, name, type: "entreprise", trade }); orgId.set(key(name), id); created++; }
+    await db.insert(purchaseOrders).values({
+      id: newId(), projectId: p.id, orgId: id, object: trade, amountHt: Math.round((ttc / 1.2) * 100) / 100, vatRate: 20, retentionPct: 10, proratePct: 2,
+      status: "emis", notes: "Montant repris du tableau prorata / TRC du site. Numéro et date du bon de commande à compléter.",
+      createdBy: author.id, createdAt: new Date(Date.UTC(2026, 9, 1, 8, 0, i)),
+    });
+  }
+  await db.update(projects).set({ trcTotal: 4396.96, prorataHolderOrgId: orgId.get("DIWORK") ?? null }).where(eq(projects.id, p.id));
+  return `${MHAMID_MARCHES.length} marchés saisis, ${created} société(s) créée(s)`;
+}
+
 const PATCHES: [tag: string, run: () => Promise<string>][] = [
   ["data:bouakkaz-planning-2026-12-24", bouakkazPlanning],
+  ["data:mhamid-marches-prorata-trc", mhamidFinances],
 ];
 
 export async function applyDataPatches(): Promise<string[]> {

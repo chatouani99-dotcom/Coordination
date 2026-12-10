@@ -2,12 +2,12 @@ import { notFound } from "next/navigation";
 import { asc, eq } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
 import {
-  deleteAmendment, deleteExpense, deletePo, deleteStatement, importLines, moveStatement, saveAmendment, saveExpense, saveLines, savePo, saveRetention, saveStatement,
+  deleteAmendment, deleteExpense, deletePo, deleteStatement, importLines, moveStatement, saveAmendment, saveExpense, saveLines, savePo, saveRetention, saveSiteProrata, saveStatement, setProrataPaid,
 } from "@/app/actions-finance";
 import { db } from "@/db";
 import { AMENDMENT_STATUS, PO_STATUS, amendments, lots, organizations, poLines, prorataExpenses, purchaseOrders, statementLines, statements, tasks, users, type StatementStatus } from "@/db/schema";
 import { requireUser, loadProject } from "@/lib/auth";
-import { atLeast, dh, lineAmount, nextStatus, poSummary, prevStatus, prorataShares, quantityDetail, round2, ttc } from "@/lib/finance";
+import { atLeast, dh, lineAmount, nextStatus, poSummary, prevStatus, prorataTable, quantityDetail, round2, ttc } from "@/lib/finance";
 import { canSeeFinances } from "@/lib/policy";
 import { lotStats, today } from "@/lib/progress";
 import { daysBetween } from "@/lib/templates";
@@ -61,7 +61,9 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const sum = (pick: (r: (typeof rows)[number]) => number) => round2(rows.reduce((n, r) => n + pick(r), 0));
   const total = { contract: sum((r) => r.s.contract.current), billed: sum((r) => r.s.billed), paid: sum((r) => r.s.paid), toPay: sum((r) => r.s.toPay), pending: sum((r) => r.s.pending), remaining: sum((r) => r.s.remaining) };
   const expenses = round2(exps.reduce((n, e) => n + e.amountHt, 0));
-  const shares = prorataShares(rows.map((r) => ({ id: r.po.id, current: r.s.contract.current, deducted: r.s.prorata })), expenses);
+  const trcTotal = loaded.project.trcTotal, holder = loaded.project.prorataHolderOrgId;
+  const table = prorataTable(rows.map((r) => ({ id: r.po.id, ttc: r.s.contractTtc, prorataDue: r.s.prorataDue, trcDeducted: r.s.trc })), trcTotal);
+  const prorataDue = sum((r) => r.s.prorataDue), prorataCollected = sum((r) => (r.s.prorataPaid ? r.s.prorataDue : 0));
 
   // Points d'attention.
   const withPo = new Set(pos.map((p) => p.orgId));
@@ -74,6 +76,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const alerts: { href: string; text: string; tone: string }[] = [
     ...rows.filter((r) => r.ahead).map((r) => ({ href: `#${r.po.id}`, tone: "bg-crit", text: t("alertAhead", { org: orgName.get(r.po.orgId) ?? "", fin: Math.round(r.s.billedPct), phys: Math.round(r.physical ?? 0) }) })),
     ...waiting.map((x) => ({ href: `#${x.r.po.id}`, tone: "bg-warn", text: t("alertWaiting", { org: orgName.get(x.r.po.orgId) ?? "", n: x.l.number, status: t(`st_${x.l.status}`), days: x.days }) })),
+    ...rows.filter((r) => r.po.status === "devis" || r.po.status === "devis_valide").map((r) => ({ href: `#${r.po.id}`, tone: "bg-warn", text: t("alertQuote", { org: orgName.get(r.po.orgId) ?? "", status: t(`po_${r.po.status}`) }) })),
     ...noPo.map((o) => ({ href: "#nouveau", tone: "bg-info", text: t("alertNoPo", { org: orgName.get(o) ?? "" }) })),
   ];
 
@@ -107,7 +110,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         <div><label className="label">{t("vat")}</label><input className="field num" type="number" step="0.01" min="0" max="100" name="vatRate" defaultValue={po?.vatRate ?? 20} required /></div>
         <div><label className="label">{t("status")}</label><select className="field" name="status" defaultValue={po?.status ?? "emis"}>{PO_STATUS.map((x) => <option key={x} value={x}>{t(`po_${x}`)}</option>)}</select></div>
         <div className="col-span-2 sm:col-span-2"><label className="label">{t("retentionPct")}</label><input className="field num" type="number" step="0.01" min="0" max="100" name="retentionPct" defaultValue={po?.retentionPct ?? 10} required /></div>
-        <div className="col-span-2 sm:col-span-2"><label className="label">{t("proratePct")}</label><input className="field num" type="number" step="0.01" min="0" max="100" name="proratePct" defaultValue={po?.proratePct ?? 0} required /></div>
+        <div className="col-span-2 sm:col-span-2"><label className="label">{t("proratePct")}</label><input className="field num" type="number" step="0.01" min="0" max="100" name="proratePct" defaultValue={po?.proratePct ?? 2} required /></div>
       </div>
       <p className="text-[13px] text-muted">{t("ratesHint")}</p>
       <div><label className="label">{t("files")}</label><input className="field" type="file" name="files" multiple /></div>
@@ -121,7 +124,8 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     const prevSt = st ? all.filter((x) => x.number < st.number).at(-1) : last;
     const prevQ = qtyOf(prevSt?.id), ownQ = qtyOf(st?.id);
     const byQty = lines.length > 0 && (!st || ownQ.size > 0);
-    const deductions = (["retentionHt", "prorataHt", "advanceHt", "penaltiesHt"] as const).filter((k) => k !== "advanceHt" || (st?.advanceHt ?? 0) > 0);
+    // Avance et prorata ne se déduisent pas sur ces marchés : les champs n'apparaissent que s'ils portent déjà un montant.
+    const deductions = (["retentionHt", "trcHt", "prorataHt", "advanceHt", "penaltiesHt"] as const).filter((k) => (k !== "advanceHt" && k !== "prorataHt") || (st?.[k] ?? 0) > 0);
     return (
       <>
         <div className="grid grid-cols-2 gap-3">
@@ -149,7 +153,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           {byQty && <div className="col-span-2"><label className="label">{t("offLines")}</label><input className="field num" type="number" inputMode="decimal" step="0.01" min="0" name="offLinesHt" defaultValue={st?.offLinesHt || ""} placeholder="0" /></div>}
           {deductions.map((k) => (
             <div key={k}><label className="label">{t(k)}</label>
-              <input className="field num" type="number" inputMode="decimal" step="0.01" min="0" name={k} defaultValue={st ? st[k] : ""} placeholder={!st && (k === "retentionHt" || k === "prorataHt") ? t("auto") : "0"} /></div>
+              <input className="field num" type="number" inputMode="decimal" step="0.01" min="0" name={k} defaultValue={st ? st[k] : ""} placeholder={!st && (k === "retentionHt" || k === "trcHt") ? t("auto") : "0"} /></div>
           ))}
         </div>
         {!byQty && <p className="text-[13px] text-muted">{t("cumulativeHint")}</p>}
@@ -214,7 +218,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                 <div className="flex items-start gap-3">
                   <div className="min-w-0 flex-1">
                     <b className="block truncate text-[15px]">{orgName.get(po.orgId)}</b>
-                    <span className="block truncate text-[13px] text-muted">{[po.number ? `${t("po")} ${po.number}` : t("po"), po.lotId ? lotName.get(po.lotId) : null, t(`po_${po.status}`)].filter(Boolean).join(" · ")}</span>
+                    <span className="block truncate text-[13px] text-muted">{[po.number ? `${t("po")} ${po.number}` : null, po.lotId ? lotName.get(po.lotId) : po.object, t(`po_${po.status}`)].filter(Boolean).join(" · ")}</span>
                     {s.final && <span className="pill mt-1 bg-ok-soft text-ok">{t("settled")}</span>}
                   </div>
                   <div className="text-end"><Money v={s.contract.current} strong /><span className="block text-xs text-muted">{t("contractHt")}</span></div>
@@ -242,6 +246,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                   <Line label={s.final ? t("gap") : t("remaining")} v={s.remaining} />
                   {s.retention > 0 && <Line label={t("retentionHt")} v={s.retention} />}
                   {s.retentionReleased > 0 && <Line label={t("retReleased")} v={-s.retentionReleased} tone="text-ok" />}
+                  {s.trc > 0 && <Line label={t("trcHt")} v={s.trc} />}
                   {s.prorata > 0 && <Line label={t("prorataHt")} v={s.prorata} />}
                   {s.advance > 0 && <Line label={t("advanceHt")} v={s.advance} />}
                   {s.penalties > 0 && <Line label={t("penaltiesHt")} v={s.penalties} tone="text-crit" />}
@@ -332,6 +337,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                               <Line label={t("previous")} v={-l.previous} />
                               <Line label={t("period")} v={l.period} strong />
                               {l.retentionHt > 0 && <Line label={t("retentionHt")} v={-l.retentionHt} />}
+                              {(l.trcHt ?? 0) > 0 && <Line label={t("trcHt")} v={-(l.trcHt ?? 0)} />}
                               {l.prorataHt > 0 && <Line label={t("prorataHt")} v={-l.prorataHt} />}
                               {l.advanceHt > 0 && <Line label={t("advanceHt")} v={-l.advanceHt} />}
                               {l.penaltiesHt > 0 && <Line label={t("penaltiesHt")} v={-l.penaltiesHt} tone="text-crit" />}
@@ -481,46 +487,73 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         <form action={savePo} className="space-y-3 px-4 pb-4"><input type="hidden" name="projectId" value={id} /><PoFields /><button className="btn btn-primary w-full">{t("createPo")}</button></form>
       </details>
 
-      {/* Compte prorata */}
+      {/* Compte prorata et TRC : le même tableau que le suivi Excel du site */}
       <section id="prorata" className="card scroll-mt-20 overflow-hidden">
-        <header className="flex items-center gap-3 border-b border-line px-4 py-3">
-          <div className="min-w-0 flex-1"><h2 className="text-[15px] font-bold">{t("prorataTitle")}</h2><p className="text-[13px] text-muted">{t("prorataHint")}</p></div>
-          <div className="text-end"><Money v={expenses} strong /><span className="block text-xs text-muted">{t("expenses")}</span></div>
+        <header className="border-b border-line px-4 py-3">
+          <h2 className="text-[15px] font-bold">{t("prorataTitle")}</h2>
+          <p className="text-[13px] text-muted">{holder ? t("prorataHolderHint", { org: orgName.get(holder) ?? "" }) : t("prorataHint")}</p>
         </header>
-        {exps.map((e) => (
-          <form key={e.id} action={deleteExpense} className="flex items-center gap-3 border-b border-line px-4 py-2 text-sm">
-            <input type="hidden" name="expenseId" value={e.id} />
-            <span className="min-w-0 flex-1"><span className="block truncate">{e.label}</span>{e.expenseDate && <span className="num block text-[12.5px] text-muted">{fmtDate(e.expenseDate)}</span>}</span>
-            <Money v={e.amountHt} />
-            <ConfirmButton className="text-muted hover:text-crit" message={tc("confirmDelete")}>×</ConfirmButton>
-          </form>
-        ))}
-        <form action={saveExpense} className="grid grid-cols-2 gap-2 border-b border-line p-3 sm:grid-cols-[1fr_9rem_9rem_auto]">
-          <input type="hidden" name="projectId" value={id} />
-          <input className="field col-span-2 sm:col-span-1" name="label" placeholder={t("expenseLabel")} required minLength={2} />
-          <input className="field" type="date" name="expenseDate" aria-label={t("date")} />
-          <input className="field num" type="number" inputMode="decimal" step="0.01" min="0" name="amountHt" placeholder={t("amountHt")} required />
-          <button className="btn col-span-2 sm:col-span-1">+ {t("addExpense")}</button>
-        </form>
-        {rows.length > 0 && (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[520px] border-collapse text-sm">
-              <thead><tr><th className="th text-start">{t("company")}</th><th className="th text-end">{t("weight")}</th><th className="th text-end">{t("share")}</th><th className="th text-end">{t("deducted")}</th><th className="th text-end">{t("balance")}</th></tr></thead>
-              <tbody>
-                {rows.map((r, i) => (
-                  <tr key={r.po.id} className="border-t border-line">
-                    <td className="px-2.5 py-2">{orgName.get(r.po.orgId)}{r.po.number && <span className="text-muted"> · {r.po.number}</span>}</td>
-                    <td className="num px-2.5 py-2 text-end">{shares[i].weightPct.toFixed(1)} %</td>
-                    <td className="num px-2.5 py-2 text-end">{dh(shares[i].share)}</td>
-                    <td className="num px-2.5 py-2 text-end">{dh(shares[i].deducted)}</td>
-                    <td className={`num px-2.5 py-2 text-end font-bold ${shares[i].balance > 0 ? "text-crit" : shares[i].balance < 0 ? "text-ok" : ""}`}>{dh(shares[i].balance)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        {rows.length === 0 && <p className="px-4 py-3 text-sm text-muted">{t("prorataEmpty")}</p>}
+        {rows.map((r, i) => (
+          <div key={r.po.id} className="border-b border-line px-4 py-3">
+            <div className="flex items-baseline gap-3">
+              <b className="min-w-0 flex-1 truncate text-sm">{orgName.get(r.po.orgId)}{(r.po.lotId || r.po.object) && <span className="font-normal text-muted"> · {r.po.lotId ? lotName.get(r.po.lotId) : r.po.object}</span>}</b>
+              <span className="num text-[13px] whitespace-nowrap text-muted">{dh(table[i].ttc)} TTC</span>
+            </div>
+            <div className="num mt-1 flex flex-wrap gap-x-5 gap-y-0.5 text-[13px]">
+              <span className="text-muted">{t("prorataPct", { pct: r.po.proratePct })} <b className="text-ink">{dh(table[i].prorataDue)}</b></span>
+              <span className="text-muted">TRC <b className="text-ink">{dh(table[i].trcShare)}</b>{table[i].trcShare > 0 && <> · {table[i].trcRemaining > 0 ? t("trcRemaining", { v: dh(table[i].trcRemaining) }) : <span className="text-ok">{t("trcDone")}</span>}</>}</span>
+            </div>
+            {table[i].prorataDue > 0 && r.po.orgId !== holder && (
+              <form action={setProrataPaid} className="mt-2 flex flex-wrap items-center gap-2">
+                <input type="hidden" name="poId" value={r.po.id} />
+                {r.s.prorataPaid ? (
+                  <><span className="pill bg-ok-soft text-ok">{t("prorataPaidOn", { date: fmtDate(r.po.prorataPaidOn) })}</span><button name="paid" value="non" className="text-[13px] text-muted underline">{t("undo")}</button></>
+                ) : (
+                  <><input className="field !w-40 !py-1 text-sm" type="date" name="paidOn" defaultValue={on} aria-label={t("date")} /><button name="paid" value="oui" className="btn btn-sm">{t("prorataMarkPaid")}</button></>
+                )}
+              </form>
+            )}
           </div>
+        ))}
+        {rows.length > 0 && (
+          <dl className="border-b border-line bg-sunk/50 px-4 py-3 text-sm">
+            <Line label={t("prorataTotal")} v={prorataDue} strong />
+            <Line label={t("prorataCollected")} v={prorataCollected} tone="text-ok" />
+            <Line label={t("trcTotal")} v={trcTotal} />
+            {expenses > 0 && <Line label={t("expenses")} v={-expenses} />}
+            {expenses > 0 && <Line label={t("prorataBalance")} v={round2(prorataCollected - expenses)} strong />}
+          </dl>
         )}
-        <p className="px-4 py-2.5 text-[13px] text-muted">{t("balanceHint")}</p>
+        <details className="border-b border-line">
+          <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-brand">{t("prorataSettings")}</summary>
+          <form action={saveSiteProrata} className="grid grid-cols-2 gap-3 px-4 pb-4">
+            <input type="hidden" name="projectId" value={id} />
+            <div className="col-span-2 sm:col-span-1"><label className="label">{t("trcTotalLabel")}</label><input className="field num" type="number" inputMode="decimal" step="0.01" min="0" name="trcTotal" defaultValue={trcTotal || ""} placeholder="0" required /></div>
+            <div className="col-span-2 sm:col-span-1"><label className="label">{t("prorataHolder")}</label>
+              <select className="field" name="prorataHolderOrgId" defaultValue={holder ?? ""}><option value="">—</option>{companies.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></div>
+            <p className="col-span-2 text-[13px] text-muted">{t("prorataSettingsHint")}</p>
+            <button className="btn btn-primary col-span-2">{tc("save")}</button>
+          </form>
+        </details>
+        <details>
+          <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-brand">{t("expensesTitle", { n: exps.length })}</summary>
+          {exps.map((e) => (
+            <form key={e.id} action={deleteExpense} className="flex items-center gap-3 border-t border-line px-4 py-2 text-sm">
+              <input type="hidden" name="expenseId" value={e.id} />
+              <span className="min-w-0 flex-1"><span className="block truncate">{e.label}</span>{e.expenseDate && <span className="num block text-[12.5px] text-muted">{fmtDate(e.expenseDate)}</span>}</span>
+              <Money v={e.amountHt} />
+              <ConfirmButton className="text-muted hover:text-crit" message={tc("confirmDelete")}>×</ConfirmButton>
+            </form>
+          ))}
+          <form action={saveExpense} className="grid grid-cols-2 gap-2 border-t border-line p-3 sm:grid-cols-[1fr_9rem_9rem_auto]">
+            <input type="hidden" name="projectId" value={id} />
+            <input className="field col-span-2 sm:col-span-1" name="label" placeholder={t("expenseLabel")} required minLength={2} />
+            <input className="field" type="date" name="expenseDate" aria-label={t("date")} />
+            <input className="field num" type="number" inputMode="decimal" step="0.01" min="0" name="amountHt" placeholder={t("expenseAmount")} required />
+            <button className="btn col-span-2 sm:col-span-1">+ {t("addExpense")}</button>
+          </form>
+        </details>
       </section>
     </div>
   );

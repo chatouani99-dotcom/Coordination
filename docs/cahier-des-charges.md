@@ -130,6 +130,10 @@ Visible de CHATTAL et des chefs de projet du client ; aucun accès pour les entr
 
 **Décompte définitif.** Seul le dernier décompte peut être définitif ; il solde le marché (plus de nouveau décompte) et affiche l'écart avec le marché. La retenue de garantie (10 % par défaut) est alors libérée : montant et date, puis date de paiement ; elle entre dans « à payer » puis « payé ». Pas d'avance au démarrage.
 
+**Du devis au bon de commande.** Le client établit un marché cadre ; chaque entreprise dépose son devis ; une fois le devis confirmé, le client émet le bon de commande. Un marché se suit donc dès le devis (« devis déposé », « devis confirmé — BC attendu », puis « émis », « signé ») : une entreprise qui travaille avant d'avoir son bon de commande est signalée dans « À surveiller ».
+
+**Compte prorata et TRC.** Le prorata est un pourcentage du marché TTC (2 % par défaut), réglé par chèque à l'entreprise qui tient le compte : il n'est pas déduit des décomptes, on note seulement la date de règlement. L'assurance tous risques chantier (TRC) a un montant total par site, réparti selon le poids TTC de chaque marché, et sa part est proposée d'office en déduction sur le prochain décompte de l'entreprise.
+
 **Exports.** Chaque décompte s'édite en PDF (cartouche, détail des quantités, récapitulatif, visas) et en fichier CSV lisible par Excel ; la situation du site (une ligne par décompte) s'exporte aussi pour Excel. Mêmes droits que la rubrique.
 
 ## 5. Interface

@@ -29,6 +29,13 @@
       "when": 1796775589342,
       "tag": "0003_bordereau",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1796873940114,
+      "tag": "0004_prorata_trc",
+      "breakpoints": true
     }
   ]
 }

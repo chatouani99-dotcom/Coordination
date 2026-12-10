@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  contractValue, csv, dh, linesTotal, nextStatus, parseAmount, parseBordereau, poSummary, prorataShares, quantityDetail, statementLines, suggestedDeductions, ttc,
+  contractValue, csv, dh, linesTotal, nextStatus, parseAmount, parseBordereau, poSummary, prorataTable, quantityDetail, statementLines, suggestedDeductions, ttc,
   type Amendment, type Po, type PoLine, type Statement,
 } from "./finance";
 
@@ -27,8 +27,9 @@ describe("décomptes", () => {
     expect(l.net).toBe(83000);
   });
   it("propose les retenues d'après les taux du bon de commande", () => {
-    expect(suggestedDeductions(po, 150000)).toEqual({ retentionHt: 15000, prorataHt: 2250 });
-    expect(suggestedDeductions(po, -20000)).toEqual({ retentionHt: 0, prorataHt: 0 });
+    expect(suggestedDeductions(po, 150000, 500)).toEqual({ retentionHt: 15000, prorataHt: 0, trcHt: 500 });
+    expect(suggestedDeductions(po, 300, 500)).toEqual({ retentionHt: 30, prorataHt: 0, trcHt: 270 });
+    expect(suggestedDeductions(po, -20000, 500)).toEqual({ retentionHt: 0, prorataHt: 0, trcHt: 0 });
   });
   it("les étapes se suivent : reçu → vérifié → validé → facturé → payé", () => {
     expect(nextStatus("recu")).toBe("verifie");
@@ -54,14 +55,26 @@ describe("situation d'un bon de commande", () => {
   });
 });
 
-describe("compte prorata", () => {
-  it("répartit les dépenses communes selon le poids de chaque marché", () => {
-    const shares = prorataShares([{ id: "a", current: 300000, deducted: 2000 }, { id: "b", current: 100000, deducted: 0 }], 10000);
-    expect(shares.map((x) => x.share)).toEqual([7500, 2500]);
-    expect(shares[0].balance).toBe(5500);
+describe("compte prorata et TRC", () => {
+  // Chiffres du tableau « Carrefour Market Mhamid — prorata et TRC ».
+  const ttcs = [604205.88, 230502.36, 23316, 1184352, 566171.86, 436399.73, 1108612.58, 91200, 716065.68, 200500];
+  it("prorata = 2 % du marché TTC", () => {
+    const s = poSummary({ ...po, amountHt: 503504.9, vatRate: 20, proratePct: 2 }, [], []);
+    expect(s.contractTtc).toBe(604205.88);
+    expect(s.prorataDue).toBe(12084.12);
   });
-  it("sans marché, rien à répartir", () => {
-    expect(prorataShares([{ id: "a", current: 0, deducted: 0 }], 5000)[0].share).toBe(0);
+  it("la TRC se répartit selon le poids de chaque marché, sans écart d'arrondi sur le total", () => {
+    const t = prorataTable(ttcs.map((ttc, i) => ({ id: String(i), ttc, prorataDue: 0, trcDeducted: 0 })), 4396.96);
+    expect(t[0].trcShare).toBe(514.73);
+    expect(t[3].trcShare).toBe(1008.96);
+    expect(Math.round(t.reduce((n, r) => n + r.trcShare, 0) * 100) / 100).toBe(4396.96);
+  });
+  it("la TRC déjà déduite sur les décomptes diminue le reste à déduire", () => {
+    const t = prorataTable([{ id: "a", ttc: 100, prorataDue: 2, trcDeducted: 30 }], 50);
+    expect(t[0].trcRemaining).toBe(20);
+  });
+  it("un décompte déduit la TRC du net à payer", () => {
+    expect(statementLines([st(1, 10000, "recu", { retentionHt: 1000, trcHt: 200 })])[0].net).toBe(8800);
   });
 });
 

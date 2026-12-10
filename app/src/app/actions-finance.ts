@@ -6,13 +6,13 @@ import { and, asc, eq, inArray, max } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import {
-  AMENDMENT_STATUS, PO_STATUS, amendments, documentVersions, documents, lots, organizations, poLines, prorataExpenses, purchaseOrders, statementLines, statements,
+  AMENDMENT_STATUS, PO_STATUS, amendments, documentVersions, documents, lots, organizations, poLines, projects, prorataExpenses, purchaseOrders, statementLines, statements,
   type DocCategory,
 } from "@/db/schema";
 import { loadProject, requireUser, type CurrentUser } from "@/lib/auth";
 import { allow, audit, data, flash, gone, optDate, optId, optStr, str } from "@/lib/action-utils";
 import { newId } from "@/lib/crypto";
-import { linesTotal, nextStatus, parseAmount, parseBordereau, prevStatus, round2, statementLines as computeLines, suggestedDeductions } from "@/lib/finance";
+import { linesTotal, nextStatus, parseAmount, parseBordereau, poSummary, prevStatus, prorataTable, round2, statementLines as computeLines, suggestedDeductions } from "@/lib/finance";
 import { canEditFinances } from "@/lib/policy";
 import { today } from "@/lib/progress";
 import { UploadError, formFiles, storeFile } from "@/lib/storage";
@@ -212,7 +212,7 @@ export async function saveStatement(fd: FormData) {
   const user = await requireUser();
   const v = z.object({
     poId: z.string().uuid(), statementId: z.string().uuid().optional(), statementDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), cumulativeHt: positive.optional(), offLinesHt: optAmount,
-    retentionHt: optAmount, prorataHt: optAmount, advanceHt: optAmount, penaltiesHt: optAmount, isFinal: z.string().optional(), note: optStr(4000),
+    retentionHt: optAmount, prorataHt: optAmount, trcHt: optAmount, advanceHt: optAmount, penaltiesHt: optAmount, isFinal: z.string().optional(), note: optStr(4000),
   }).parse(data(fd));
   const po = await loadPo(user, v.poId);
   const existing = await db.select().from(statements).where(eq(statements.poId, po.id));
@@ -235,10 +235,22 @@ export async function saveStatement(fd: FormData) {
   const previous = before.at(-1)?.cumulativeHt ?? 0;
   if (cumulativeHt < previous) return back("cumul");
   // Retenues laissées vides : calculées d'après les taux du bon de commande.
-  const auto = suggestedDeductions(po, cumulativeHt - previous);
+  // Part de TRC restant à déduire pour ce marché : proposée d'office sur un nouveau décompte.
+  let trcRemaining = 0;
+  if (!current) {
+    const [[project], pos, ams, sts] = await Promise.all([
+      db.select({ trcTotal: projects.trcTotal }).from(projects).where(eq(projects.id, po.projectId)).limit(1),
+      db.select().from(purchaseOrders).where(eq(purchaseOrders.projectId, po.projectId)).orderBy(asc(purchaseOrders.createdAt)),
+      db.select().from(amendments).where(eq(amendments.projectId, po.projectId)),
+      db.select().from(statements).where(eq(statements.projectId, po.projectId)),
+    ]);
+    const table = prorataTable(pos.map((p) => { const s = poSummary(p, ams, sts); return { id: p.id, ttc: s.contractTtc, prorataDue: s.prorataDue, trcDeducted: s.trc }; }), project?.trcTotal ?? 0);
+    trcRemaining = table.find((r) => r.id === po.id)?.trcRemaining ?? 0;
+  }
+  const auto = suggestedDeductions(po, cumulativeHt - previous, trcRemaining);
   const fields = {
     statementDate: v.statementDate, cumulativeHt, offLinesHt, isFinal: v.isFinal === "on", note: v.note,
-    retentionHt: v.retentionHt ?? (current ? current.retentionHt : auto.retentionHt), prorataHt: v.prorataHt ?? (current ? current.prorataHt : auto.prorataHt),
+    retentionHt: v.retentionHt ?? (current ? current.retentionHt : auto.retentionHt), prorataHt: v.prorataHt ?? current?.prorataHt ?? 0, trcHt: v.trcHt ?? (current ? current.trcHt : auto.trcHt),
     advanceHt: v.advanceHt ?? current?.advanceHt ?? 0, penaltiesHt: v.penaltiesHt ?? current?.penaltiesHt ?? 0,
   };
   let statementId = v.statementId;
@@ -299,6 +311,31 @@ export async function deleteStatement(fd: FormData) {
 }
 
 // ---------------------------------------------------------------- Compte prorata
+/** Réglages du site : montant total de l'assurance TRC et entreprise qui tient le compte prorata. */
+export async function saveSiteProrata(fd: FormData) {
+  const user = await requireUser();
+  const v = z.object({ projectId: z.string().uuid(), trcTotal: positive, prorataHolderOrgId: optId }).parse(data(fd));
+  await staffOnly(user, v.projectId);
+  await db.update(projects).set({ trcTotal: v.trcTotal, prorataHolderOrgId: v.prorataHolderOrgId }).where(eq(projects.id, v.projectId));
+  await audit(user.userId, v.projectId, "project", v.projectId, "prorata_settings", { trcTotal: v.trcTotal, holder: v.prorataHolderOrgId });
+  revalidatePath(`/sites/${v.projectId}`, "layout");
+  await flash("saved");
+  redirect(home(v.projectId, "prorata"));
+}
+
+/** Participation au compte prorata d'un marché : réglée (avec sa date) ou non. */
+export async function setProrataPaid(fd: FormData) {
+  const user = await requireUser();
+  const v = z.object({ poId: z.string().uuid(), paidOn: optDate, paid: z.enum(["oui", "non"]) }).parse(data(fd));
+  const po = await loadPo(user, v.poId);
+  const prorataPaidOn = v.paid === "oui" ? v.paidOn ?? today() : null;
+  await db.update(purchaseOrders).set({ prorataPaidOn }).where(eq(purchaseOrders.id, po.id));
+  await audit(user.userId, po.projectId, "purchase_order", po.id, "prorata_paid", { prorataPaidOn });
+  revalidatePath(`/sites/${po.projectId}`, "layout");
+  await flash("saved");
+  redirect(home(po.projectId, "prorata"));
+}
+
 export async function saveExpense(fd: FormData) {
   const user = await requireUser();
   const v = z.object({ projectId: z.string().uuid(), label: str(200).min(2), expenseDate: optDate, amountHt: positive }).parse(data(fd));

@@ -799,6 +799,33 @@ const M11 = {
     notFoundText: ["Cette page n'existe pas, ou vous n'y avez pas accès.", "This page does not exist, or you do not have access to it.", "هذه الصفحة غير موجودة أو لا تملك حق الولوج إليها."],
   },
 };
+const M12 = {
+  fin: {
+    po_devis: ["Devis déposé", "Quote submitted", "عرض ثمن مودع"], po_devis_valide: ["Devis confirmé — BC attendu", "Quote confirmed — PO awaited", "عرض مؤكد — في انتظار سند الطلب"],
+    alertQuote: ["{org} : {status}, pas encore de bon de commande", "{org}: {status}, no purchase order yet", "{org}: {status}، لا سند طلب بعد"],
+    proratePct: ["Compte prorata (% du marché TTC)", "Shared costs account (% of contract incl. VAT)", "الحساب المشترك (% من الصفقة مع الضريبة)"],
+    ratesHint: ["La retenue de garantie est calculée sur chaque décompte. Le prorata se règle par chèque à l'entreprise qui tient le compte ; il n'est pas déduit des décomptes.", "Retention is calculated on each statement. Shared costs are paid by cheque to the company holding the account; they are not deducted from statements.", "الاقتطاع الضامن يُحتسب على كل كشف. الحساب المشترك يُؤدى بشيك للمقاولة الماسكة للحساب ولا يُخصم من الكشوف."],
+    cumulativeHint: ["Saisissez le cumul depuis le début du chantier : le montant de la période se calcule seul. Retenue de garantie et TRC laissées vides sont calculées d'office.", "Enter the cumulative amount since the start: the period amount is calculated for you. Retention and site insurance left empty are calculated automatically.", "أدخل المجموع منذ بداية الورش: مبلغ الفترة يُحتسب تلقائيا. الاقتطاع الضامن والتأمين إن تُركا فارغين يُحتسبان تلقائيا."],
+    trcHt: ["Assurance TRC", "Site insurance (TRC)", "تأمين الورش (TRC)"],
+    prorataTitle: ["Compte prorata et TRC", "Shared costs and site insurance", "الحساب المشترك وتأمين الورش"],
+    prorataHint: ["Prorata : pourcentage du marché TTC de chaque entreprise. TRC : répartie selon le poids de chaque marché, déduite sur les décomptes.", "Shared costs: a percentage of each company's contract incl. VAT. Site insurance: split by contract weight, deducted from statements.", "الحساب المشترك: نسبة من صفقة كل مقاولة مع الضريبة. التأمين: يوزع حسب وزن كل صفقة ويخصم من الكشوف."],
+    prorataHolderHint: ["Prorata par chèque au nom de {org}. TRC à déduire sur les décomptes.", "Shared costs by cheque payable to {org}. Site insurance deducted from statements.", "الحساب المشترك بشيك باسم {org}. التأمين يخصم من الكشوف."],
+    prorataEmpty: ["Enregistrez les bons de commande : le tableau se remplit seul.", "Enter the purchase orders: the table fills in by itself.", "سجّل سندات الطلب: الجدول يمتلئ تلقائيا."],
+    prorataPct: ["Prorata {pct} %", "Shared costs {pct}%", "الحساب المشترك {pct}%"],
+    trcRemaining: ["reste à déduire {v}", "{v} left to deduct", "يبقى للخصم {v}"], trcDone: ["déduite", "deducted", "خُصم"],
+    prorataPaidOn: ["Prorata payé le {date}", "Shared costs paid on {date}", "أُدي الحساب المشترك في {date}"],
+    prorataMarkPaid: ["Prorata payé", "Mark paid", "تم الأداء"], undo: ["Annuler", "Undo", "إلغاء"],
+    prorataTotal: ["Total prorata", "Total shared costs", "مجموع الحساب المشترك"], prorataCollected: ["Prorata encaissé", "Collected", "المحصّل"],
+    trcTotal: ["Total TRC", "Total site insurance", "مجموع التأمين"], prorataBalance: ["Solde du compte prorata", "Shared account balance", "رصيد الحساب المشترك"],
+    prorataSettings: ["Montant de la TRC et titulaire du compte", "Insurance amount and account holder", "مبلغ التأمين وماسك الحساب"],
+    trcTotalLabel: ["Montant total de la TRC (DH)", "Total site insurance (MAD)", "المبلغ الإجمالي للتأمين (درهم)"],
+    prorataHolder: ["Entreprise qui tient le compte prorata", "Company holding the shared account", "المقاولة الماسكة للحساب المشترك"],
+    prorataSettingsHint: ["La TRC est répartie entre les marchés selon leur montant TTC et proposée d'office en déduction sur le prochain décompte de chaque entreprise.", "Site insurance is split between contracts by their amount incl. VAT and proposed automatically as a deduction on each company's next statement.", "يوزع التأمين بين الصفقات حسب مبلغها مع الضريبة ويُقترح تلقائيا كخصم في الكشف الموالي لكل مقاولة."],
+    expensesTitle: ["Dépenses réglées par le compte prorata ({n})", "Expenses paid from the shared account ({n})", "المصاريف المؤداة من الحساب المشترك ({n})"],
+    expenseAmount: ["Montant (DH)", "Amount (MAD)", "المبلغ (درهم)"],
+  },
+};
+for (const [ns, keys] of Object.entries(M12)) M[ns] = { ...(M[ns] ?? {}), ...keys };
 for (const [ns, keys] of Object.entries(M11)) M[ns] = { ...(M[ns] ?? {}), ...keys };
 for (const [ns, keys] of Object.entries(M10)) M[ns] = { ...(M[ns] ?? {}), ...keys };
 

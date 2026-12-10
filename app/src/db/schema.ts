@@ -93,6 +93,10 @@ export const projects = mysqlTable("projects", {
   targetOpeningDate: date("target_opening_date", { mode: "string" }),
   openingDate: date("opening_date", { mode: "string" }), // ouverture réelle
   closedAt: date("closed_at", { mode: "string" }),
+  // Assurance tous risques chantier : montant total du site, réparti entre les marchés et déduit des décomptes.
+  trcTotal: decimal("trc_total", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
+  // Entreprise qui tient le compte prorata : les autres lui règlent leur participation par chèque.
+  prorataHolderOrgId: id("prorata_holder_org_id"),
   notes: text("notes"),
   createdBy: id("created_by"),
   createdAt: now(),
@@ -296,7 +300,8 @@ export const dailyLogCompanies = mysqlTable("daily_log_companies", {
 }, (t) => [primaryKey({ columns: [t.logId, t.orgId] })]);
 
 // ---------------------------------------------------------------- Finances (pilotage uniquement)
-export const PO_STATUS = ["preparation", "emis", "signe"] as const;
+// Du devis au bon de commande : devis déposé, devis confirmé par le client (bon de commande attendu), puis bon de commande émis et signé.
+export const PO_STATUS = ["devis", "devis_valide", "preparation", "emis", "signe"] as const;
 export const AMENDMENT_STATUS = ["propose", "valide", "signe"] as const;
 export const STATEMENT_STATUS = ["recu", "verifie", "valide", "facture", "paye"] as const;
 export type StatementStatus = (typeof STATEMENT_STATUS)[number];
@@ -315,7 +320,9 @@ export const purchaseOrders = mysqlTable("purchase_orders", {
   vatRate: decimal("vat_rate", { precision: 5, scale: 2, mode: "number" }).notNull().default(20),
   // Taux appliqués par défaut à chaque décompte ; chaque décompte reste modifiable.
   retentionPct: decimal("retention_pct", { precision: 5, scale: 2, mode: "number" }).notNull().default(10),
-  proratePct: decimal("prorate_pct", { precision: 5, scale: 2, mode: "number" }).notNull().default(0),
+  // Participation au compte prorata : pourcentage du marché TTC, réglée par chèque à l'entreprise qui tient le compte.
+  proratePct: decimal("prorate_pct", { precision: 5, scale: 2, mode: "number" }).notNull().default(2),
+  prorataPaidOn: date("prorata_paid_on", { mode: "string" }),
   status: mysqlEnum("status", PO_STATUS).notNull().default("emis"),
   // Retenue de garantie : libérée (montant et date) puis payée, après le décompte définitif.
   retentionReleasedHt: money("retention_released_ht").notNull().default(0),
@@ -364,6 +371,7 @@ export const statements = mysqlTable("statements", {
   offLinesHt: money("off_lines_ht").notNull().default(0),
   retentionHt: money("retention_ht").notNull().default(0),
   prorataHt: money("prorata_ht").notNull().default(0),
+  trcHt: money("trc_ht").notNull().default(0), // part d'assurance tous risques chantier déduite sur ce décompte
   advanceHt: money("advance_ht").notNull().default(0),
   penaltiesHt: money("penalties_ht").notNull().default(0),
   isFinal: boolean("is_final").notNull().default(false),

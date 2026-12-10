@@ -49,6 +49,7 @@ function recap(d: Data): [string, number, boolean?][] {
     ["Décomptes précédents HT", -l.previous],
     ["Travaux de la période HT", l.period, true],
     ...(l.retentionHt ? [[`Retenue de garantie (${po.retentionPct} %)`, -l.retentionHt] as [string, number]] : []),
+    ...(l.trcHt ? [["Assurance tous risques chantier (TRC)", -l.trcHt] as [string, number]] : []),
     ...(l.prorataHt ? [[`Compte prorata (${po.proratePct} %)`, -l.prorataHt] as [string, number]] : []),
     ...(l.advanceHt ? [["Remboursement d'avance", -l.advanceHt] as [string, number]] : []),
     ...(l.penaltiesHt ? [["Pénalités", -l.penaltiesHt] as [string, number]] : []),
@@ -157,7 +158,7 @@ export async function siteFinanceCsv(projectId: string): Promise<string> {
   ]);
   const orgName = new Map(orgs.map((o) => [o.id, o.name])), lotName = new Map(ls.map((l) => [l.id, l.name]));
   const rows: (string | number | null)[][] = [[
-    "Entreprise", "Lot", "Bon de commande", "Marché HT", "Décompte", "Date", "Cumul HT", "Période HT", "Retenue de garantie", "Prorata", "Pénalités", "Net HT", "Net TTC", "Situation", "Payé le",
+    "Entreprise", "Lot", "Bon de commande", "Marché HT", "Décompte", "Date", "Cumul HT", "Période HT", "Retenue de garantie", "TRC", "Pénalités", "Net HT", "Net TTC", "Situation", "Payé le",
   ]];
   for (const po of pos) {
     const s = poSummary(po, ams, sts);
@@ -165,7 +166,7 @@ export async function siteFinanceCsv(projectId: string): Promise<string> {
     if (!s.lines.length) rows.push([...head, "Aucun décompte"]);
     for (const l of s.lines) {
       const st = sts.find((x) => x.id === l.id)!;
-      rows.push([...head, st.isFinal ? `Définitif n° ${l.number}` : `n° ${l.number}`, fmtDate(st.statementDate), l.cumulativeHt, l.period, l.retentionHt, l.prorataHt, l.penaltiesHt, l.net, ttc(l.net, po.vatRate), STATUS[l.status], st.paidOn ? fmtDate(st.paidOn) : ""]);
+      rows.push([...head, st.isFinal ? `Définitif n° ${l.number}` : `n° ${l.number}`, fmtDate(st.statementDate), l.cumulativeHt, l.period, l.retentionHt, l.trcHt ?? 0, l.penaltiesHt, l.net, ttc(l.net, po.vatRate), STATUS[l.status], st.paidOn ? fmtDate(st.paidOn) : ""]);
     }
     if (s.retentionReleased) rows.push([...head, "Retenue de garantie libérée", po.retentionReleasedOn ? fmtDate(po.retentionReleasedOn) : "", null, null, -s.retentionReleased, null, null, s.retentionReleased, ttc(s.retentionReleased, po.vatRate), po.retentionPaidOn ? "Payé" : "À payer", po.retentionPaidOn ? fmtDate(po.retentionPaidOn) : ""]);
   }

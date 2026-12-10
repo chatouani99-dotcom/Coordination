@@ -144,5 +144,16 @@ export const MIGRATIONS: { tag: string; statements: string[] }[] = [
       "ALTER TABLE `statement_lines` ADD CONSTRAINT `statement_lines_po_line_id_po_lines_id_fk` FOREIGN KEY (`po_line_id`) REFERENCES `po_lines`(`id`) ON DELETE cascade ON UPDATE no action;",
       "CREATE INDEX `pol_po` ON `po_lines` (`po_id`);"
     ]
+  },
+  {
+    "tag": "0004_prorata_trc",
+    "statements": [
+      "ALTER TABLE `purchase_orders` MODIFY COLUMN `prorate_pct` decimal(5,2) NOT NULL DEFAULT 2;",
+      "ALTER TABLE `purchase_orders` MODIFY COLUMN `status` enum('devis','devis_valide','preparation','emis','signe') NOT NULL DEFAULT 'emis';",
+      "ALTER TABLE `projects` ADD `trc_total` decimal(14,2) DEFAULT 0 NOT NULL;",
+      "ALTER TABLE `projects` ADD `prorata_holder_org_id` varchar(36);",
+      "ALTER TABLE `purchase_orders` ADD `prorata_paid_on` date;",
+      "ALTER TABLE `statements` ADD `trc_ht` decimal(14,2) DEFAULT 0 NOT NULL;"
+    ]
   }
 ];

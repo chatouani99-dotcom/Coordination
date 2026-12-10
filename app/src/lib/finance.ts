@@ -4,12 +4,12 @@ import type { StatementStatus } from "@/db/schema";
 
 export type Po = {
   id: string; orgId: string; amountHt: number; vatRate: number; retentionPct: number; proratePct: number;
-  retentionReleasedHt?: number; retentionPaidOn?: string | null;
+  retentionReleasedHt?: number; retentionPaidOn?: string | null; prorataPaidOn?: string | null;
 };
 export type Amendment = { poId: string; amountHt: number; status: "propose" | "valide" | "signe" };
 export type Statement = {
   id: string; poId: string; number: number; cumulativeHt: number; retentionHt: number; prorataHt: number; advanceHt: number; penaltiesHt: number;
-  status: StatementStatus; isFinal?: boolean;
+  status: StatementStatus; isFinal?: boolean; trcHt?: number;
 };
 
 const ORDER: StatementStatus[] = ["recu", "verifie", "valide", "facture", "paye"];
@@ -32,17 +32,22 @@ export function statementLines(statements: Statement[]) {
   let previous = 0;
   return sorted.map((s) => {
     const period = round2(s.cumulativeHt - previous);
-    const deductions = round2(s.retentionHt + s.prorataHt + s.advanceHt + s.penaltiesHt);
+    const deductions = round2(s.retentionHt + s.prorataHt + (s.trcHt ?? 0) + s.advanceHt + s.penaltiesHt);
     const line = { ...s, previous, period, deductions, net: round2(period - deductions) };
     previous = s.cumulativeHt;
     return line;
   });
 }
 
-/** Retenues proposées pour un nouveau décompte, d'après les taux du bon de commande et le montant de la période. */
-export function suggestedDeductions(po: Po, period: number) {
+/**
+ * Retenues proposées pour un nouveau décompte : la retenue de garantie d'après le taux du bon de commande,
+ * et ce qui reste à déduire de la part d'assurance TRC (dans la limite de ce que le décompte permet).
+ * Le compte prorata n'est pas déduit : il se règle par chèque à l'entreprise qui tient le compte.
+ */
+export function suggestedDeductions(po: Po, period: number, trcRemaining = 0) {
   const base = Math.max(period, 0);
-  return { retentionHt: round2((base * po.retentionPct) / 100), prorataHt: round2((base * po.proratePct) / 100) };
+  const retentionHt = round2((base * po.retentionPct) / 100);
+  return { retentionHt, prorataHt: 0, trcHt: round2(Math.max(0, Math.min(trcRemaining, base - retentionHt))) };
 }
 
 /** Situation d'un bon de commande : marché, décompté, retenues, dû, payé, reste. */
@@ -62,7 +67,9 @@ export function poSummary(po: Po, amendments: Amendment[], statements: Statement
     contract, lines, billed, final,
     retentionHeld: round2(retained - released), retentionReleased: released, retentionReleasedPaid: releasedPaid,
     billedPct: contract.current > 0 ? (billed / contract.current) * 100 : 0,
-    retention: sum((l) => l.retentionHt), prorata: sum((l) => l.prorataHt), advance: sum((l) => l.advanceHt), penalties: sum((l) => l.penaltiesHt),
+    retention: sum((l) => l.retentionHt), prorata: sum((l) => l.prorataHt), trc: sum((l) => l.trcHt ?? 0),
+    // Participation au compte prorata : pourcentage du marché TTC.
+    contractTtc: ttc(contract.current, po.vatRate), prorataDue: round2((ttc(contract.current, po.vatRate) * po.proratePct) / 100), prorataPaid: !!po.prorataPaidOn, advance: sum((l) => l.advanceHt), penalties: sum((l) => l.penaltiesHt),
     netTotal: sum((l) => l.net), approved, paid,
     toPay: round2(approved - paid), // validé, en attente de paiement
     pending: round2(sum((l) => l.net) - approved), // reçu ou vérifié, pas encore validé
@@ -71,13 +78,19 @@ export function poSummary(po: Po, amendments: Amendment[], statements: Statement
   };
 }
 
-/** Compte prorata : chaque dépense commune est répartie selon le poids de chaque marché dans le total. */
-export function prorataShares(pos: { id: string; current: number; deducted: number }[], totalExpenses: number) {
-  const total = pos.reduce((n, p) => n + Math.max(p.current, 0), 0);
-  return pos.map((p) => {
-    const weight = total > 0 ? Math.max(p.current, 0) / total : 0;
-    const share = round2(totalExpenses * weight);
-    return { id: p.id, weightPct: weight * 100, share, deducted: p.deducted, balance: round2(share - p.deducted) };
+/**
+ * Compte prorata et assurance TRC d'un site, comme sur le tableau de suivi :
+ * chaque marché participe au prorata selon son pourcentage du montant TTC, et porte une part de la TRC
+ * proportionnelle à son poids dans le total TTC (la dernière ligne absorbe l'arrondi).
+ */
+export function prorataTable(pos: { id: string; ttc: number; prorataDue: number; trcDeducted: number }[], trcTotal: number) {
+  const total = pos.reduce((n, p) => n + Math.max(p.ttc, 0), 0);
+  let given = 0;
+  return pos.map((p, i) => {
+    const last = i === pos.length - 1;
+    const trcShare = total > 0 ? (last ? round2(trcTotal - given) : round2((trcTotal * Math.max(p.ttc, 0)) / total)) : 0;
+    given = round2(given + trcShare);
+    return { id: p.id, ttc: p.ttc, prorataDue: p.prorataDue, trcShare, trcRemaining: round2(Math.max(0, trcShare - p.trcDeducted)) };
   });
 }
 
